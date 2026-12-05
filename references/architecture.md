@@ -93,7 +93,9 @@ Four layers, each with one job:
    administrator signs in through a separate, stronger path (password with a
    memory-hard hash from the environment, at an unlinked route); the same
    person signing in the ordinary way gets an ordinary session. Privilege is
-   never derived from an e-mail address or a client-supplied flag.
+   never derived from an e-mail address or a client-supplied flag. An admin
+   session lasts hours, not days, and ends when the admin credentials it
+   was granted with change.
 
 ## 3. Authorization: declared, default-deny
 
@@ -228,6 +230,7 @@ Ask these of any change to a multi-user app:
   use case it calls check again with the actor's id? (3.2, 4.1)
 - Does an admin use case check its actor itself, not only its handler's
   admin check? (4.1, 5.5)
+- Does changing a privileged credential end the sessions it granted? (2.5)
 - Does a new read go through a function that takes the viewer? (4.2)
 - Does a new error distinguish "missing" from "not yours"? (4.3)
 - Does a new table hold a person? Is the column declared as ownership or

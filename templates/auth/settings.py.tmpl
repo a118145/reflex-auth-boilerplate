@@ -20,6 +20,7 @@ whole /64 and could rotate through it.
 | ``AUTH_LINK_EXPIRATION_SECONDS`` | 900 | Lifetime of a link. |
 | ``AUTH_LINK_RATE_WINDOW_SECONDS`` | 1800 | The window the link limits below count over. |
 | ``AUTH_SESSION_EXPIRATION_SECONDS`` | 604800 | Lifetime of a session. |
+| ``AUTH_ADMIN_SESSION_HOURS`` | 12 | Lifetime of an admin session. |
 | ``AUTH_LINK_RATE_LIMIT`` | 5 | Links per address per window. |
 | ``AUTH_LINK_RATE_LIMIT_PER_IP`` | 5 | Links per client IP per window. Raise it when many users share one IP (an office behind NAT). |
 | ``AUTH_LINK_REQUESTS_PER_IP`` | 30 | Link *requests* per client IP per window, whatever their outcome. Beyond it a request is dropped unseen: the form is public and every request is audited. |
@@ -91,6 +92,7 @@ ALLOWED_DOMAINS = _domains()
 LINK_EXPIRATION = _seconds("AUTH_LINK_EXPIRATION_SECONDS", 900)
 LINK_RATE_WINDOW = _seconds("AUTH_LINK_RATE_WINDOW_SECONDS", 1800)
 SESSION_EXPIRATION = _seconds("AUTH_SESSION_EXPIRATION_SECONDS", 604800)
+ADMIN_SESSION_EXPIRATION = timedelta(hours=_positive_int("AUTH_ADMIN_SESSION_HOURS", 12))
 LINK_RATE_LIMIT = _positive_int("AUTH_LINK_RATE_LIMIT", 5)
 LINK_RATE_LIMIT_PER_IP = _positive_int("AUTH_LINK_RATE_LIMIT_PER_IP", 5)
 LINK_REQUESTS_PER_IP = _positive_int("AUTH_LINK_REQUESTS_PER_IP", 30)

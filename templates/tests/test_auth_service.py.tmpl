@@ -18,6 +18,7 @@ from {{app_name}}.auth.models import (
     AuthUser,
     AuthUserEmail,
     now,
+    utc,
 )
 from {{app_name}}.service import GroupMember
 
@@ -367,6 +368,51 @@ def test_expired_session_does_not_resolve(db: Session) -> None:
     db.exec(update(AuthSession).values(expires_at=now() - timedelta(seconds=1)))
     db.commit()
     assert service.resolve_session(db, token_hash) is None
+
+
+def test_admin_session_is_short_and_user_session_keeps_its_lifetime(db: Session) -> None:
+    admin_sign_in(db)
+    sign_in(db, "anna@company.com")
+    left = {r.is_admin: utc(r.expires_at) - now() for r in db.exec(select(AuthSession)).all()}
+    assert timedelta(hours=11) < left[True] <= timedelta(hours=12)
+    assert timedelta(days=6) < left[False] <= settings.SESSION_EXPIRATION
+
+
+def test_admin_session_ends_when_admin_email_changes(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token_hash = admin_sign_in(db)
+    monkeypatch.setattr(settings, "ADMIN_EMAIL", "boss@company.com")
+    assert service.resolve_session(db, token_hash) is None  # not a demoted user session
+
+
+def _credential_rows(db: Session) -> list[str]:
+    query = select(AuthAuditEvent.detail).where(
+        col(AuthAuditEvent.event) == service.ADMIN_CREDENTIAL
+    )
+    return list(db.exec(query).all())
+
+
+def test_credential_check_ends_admin_sessions_on_change_or_first_run(
+    db: Session, monkeypatch: pytest.MonkeyPatch, admin_hash: str
+) -> None:
+    admin, anna = admin_sign_in(db), sign_in(db, "anna@company.com")
+    assert service.check_admin_credential(db) == 1  # no row yet
+    assert service.resolve_session(db, admin) is None
+    assert service.resolve_session(db, anna) is not None
+    [first] = _credential_rows(db)
+    assert admin_hash not in first and len(first) == 64
+
+    admin = admin_sign_in(db)  # unchanged: nothing ends, nothing is written
+    assert service.check_admin_credential(db) == 0
+    assert service.resolve_session(db, admin) is not None
+    assert _credential_rows(db) == [first]
+
+    monkeypatch.setattr(settings, "ADMIN_PASSWORD_HASH", security.hash_password("new one!"))
+    assert service.check_admin_credential(db) == 1
+    assert service.resolve_session(db, admin) is None
+    assert service.resolve_session(db, anna) is not None
+    assert len(set(_credential_rows(db))) == 2
 
 
 def test_admin_revokes_a_session(db: Session) -> None:

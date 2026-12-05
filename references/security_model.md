@@ -245,6 +245,13 @@ takes `actor_user_id` and raises `NotAdmin` unless it is the admin account,
 in addition to `admin_event` on its handler. `ADMIN_PASSWORD_HASH` is scrypt
 (N=2^17, r=8, p=1) in a `:`-separated format — `$` would be mangled by
 docker compose / `.env` interpolation.
+An admin session lasts `AUTH_ADMIN_SESSION_HOURS` (12), not the user
+session's 7 days, and stops resolving once `ADMIN_EMAIL` names another
+address. At start the housekeeping task runs `check_admin_credential`: when
+`ADMIN_EMAIL` or `ADMIN_PASSWORD_HASH` changed since the last recorded
+`admin.credential` audit row (a SHA-256 fingerprint of both, never the
+hash), it ends every admin session. With no row yet — the first start of
+this version — that is every admin session too: admins sign in once more.
 Each password check (128 MiB of scrypt) is committed as a failed
 `AuthLoginAttempt` before it runs, so concurrent guesses count against the
 limit; a correct password flips it. At most two checks run at once

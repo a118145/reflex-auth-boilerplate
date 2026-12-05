@@ -24,7 +24,10 @@ The result of applying it:
 - Users sign in with a **magic link** mailed to an address on an allowed
   domain. Accounts are created on first sign-in.
 - One **admin** signs in with e-mail + password (environment only) at an
-  unlinked route. A magic link never yields admin rights.
+  unlinked route. A magic link never yields admin rights. Admin sessions
+  last 12 hours and end when `ADMIN_EMAIL` or `ADMIN_PASSWORD_HASH`
+  changes. **Upgrading an app** from a version without this: admins sign in
+  again once after the first start (no credential fingerprint recorded yet).
 - An **admin area**: dashboard, accounts (block/unblock, merge two addresses
   into one person, delete with hand-over of data), groups, live sessions
   (end them), audit log.
