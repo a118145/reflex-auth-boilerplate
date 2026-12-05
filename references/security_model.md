@@ -275,7 +275,8 @@ A failed run is logged and retried the next day.
 ## Known limits
 
 - **Uploads on split origins** (development) are not checked against the
-  cookie — see "The client token is not a credential".
+  cookie — see "The client token is not a credential". The backend logs
+  `auth.upload_gate_off` at startup when that is the case.
 - A tab opened before signing in elsewhere stays signed out until it
   reloads; a tab whose session was ended keeps its page until the next event
   after the recheck interval, then is redirected.
@@ -296,5 +297,6 @@ A failed run is logged and retried the next day.
   and handlers they reach, not whether the bundle can be downloaded. Keep
   secrets and personal data out of page code and state defaults.
 - Rate limits count per client IP. Behind a reverse proxy set
-  `AUTH_TRUSTED_PROXIES`, or every user shares the proxy's IP. Many users
+  `AUTH_TRUSTED_PROXIES`, or every user shares the proxy's IP (logged once
+  as `auth.untrusted_forwarded_for` with the proxy's address). Many users
   behind one NAT IP share `AUTH_LINK_RATE_LIMIT_PER_IP`.

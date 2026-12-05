@@ -21,7 +21,7 @@ from reflex.config import get_config
 
 from ..navigation import routes
 from ..utils.logging import get_logger
-from . import security, service
+from . import security, service, settings
 from .mail.message import send_magic_link
 from .policy import auth_event
 
@@ -41,6 +41,24 @@ def frontend_url(path: str) -> str:
     """Absolute URL of a page. ``frontend_url`` is ``deploy_url`` when set,
     else the dev server's ``http://localhost:<frontend_port>``."""
     return get_config().frontend_url.rstrip("/") + path
+
+
+_proxy_warned = False
+
+
+def request_ip(peer: str, forwarded_for: str | None) -> str:
+    """``security.client_ip``, warning once per process about an unnamed proxy:
+    behind it every client shares its address, and with it the login limits."""
+    global _proxy_warned
+    if forwarded_for and peer not in settings.TRUSTED_PROXIES and not _proxy_warned:
+        _proxy_warned = True
+        log.warning(
+            "auth.untrusted_forwarded_for",
+            peer=peer,
+            fix="add this proxy's address to AUTH_TRUSTED_PROXIES, or every client "
+            "behind it shares one IP (and one admin lockout)",
+        )
+    return security.client_ip(peer, forwarded_for)
 
 
 class AuthState(rx.State):
@@ -93,9 +111,7 @@ class AuthState(rx.State):
 
     def _client_ip(self) -> str:
         headers = self.router.headers.raw_headers
-        return security.client_ip(
-            headers.get("asgi-scope-client", ""), headers.get("x-forwarded-for")
-        )
+        return request_ip(headers.get("asgi-scope-client", ""), headers.get("x-forwarded-for"))
 
     @auth_event(auth=False)
     def leave_public_page(self) -> Any:

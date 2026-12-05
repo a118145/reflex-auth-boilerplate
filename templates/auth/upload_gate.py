@@ -62,6 +62,24 @@ class _Grant:
 
 
 _grants: dict[str, _Grant] = {}
+_warned = False
+
+
+def warn_if_unenforced() -> None:
+    """Say at startup, once per process, that the gate stands aside here."""
+    global _warned
+    if ENFORCED or _warned:
+        return
+    _warned = True
+    log.warning(
+        "auth.upload_gate_off",
+        reason="page and backend are different origins",
+        unprotected="POST /_upload and detached events: authorised by the Reflex "
+        "client token alone, which is not a secret",
+        fix="serve page and backend from one origin (--single-port, as in production)",
+        api_url=get_config().api_url,
+        frontend_url=get_config().frontend_url,
+    )
 
 
 def lookup_session(token_hash: str) -> service.Identity | None:
