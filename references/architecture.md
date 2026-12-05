@@ -48,12 +48,11 @@ Four layers, each with one job:
    (socket, plain HTTP, upload, background task, chained event) what it may
    say about the caller's identity; the default is "nothing".
 4. **Sessions are revocable and re-checked.** The identity cached for a
-   connection is re-read from the database on every navigation and at least
+   connection — and, on each round, the one a long background task acts
+   for (the gate saw that task only when it started) — is re-read from the
+   database on every navigation and at least
    every N seconds (60), so ending a session or blocking an account takes
-   effect within that bound. Expiry is enforced by the server. A task that
-   runs past its start (a background loop, a long poll) was checked only
-   when it started: it re-checks the session on every round and stops once
-   the session has ended.
+   effect within that bound. Expiry is enforced by the server.
 5. **A change of identity resets state.** When the signed-in user behind a
    connection changes (sign-out, another account), everything held for the
    previous one is discarded before anything else runs.
