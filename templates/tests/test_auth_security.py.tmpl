@@ -67,6 +67,28 @@ def test_password_hash_round_trip() -> None:
         ("@company.com", None),
         ("an na@company.com", None),
         ("", None),
+        ("a@b.co", "a@b.co"),
+        ("O'Brien+tag.x@Mail-1.Company.com", "o'brien+tag.x@mail-1.company.com"),
+        ("a@evil.test;x@company.com", None),
+        ("a@evil.test,x@company.com", None),
+        ('"a@evil.test"@company.com', None),
+        ("a@evil.test<x@company.com>", None),
+        ("Anna <anna@company.com>", None),
+        ("a..b@company.com", None),
+        (".a@company.com", None),
+        ("a.@company.com", None),
+        ("a@-company.com", None),
+        ("a@company-.com", None),
+        ("a@company..com", None),
+        ("a@company.com.", None),
+        ("a\x00@company.com", None),
+        ("a@company.com\n", "a@company.com"),  # surrounding whitespace is stripped, as before
+        ("a\nb@company.com", None),
+        ("ä@company.com", None),
+        ("\u212aalle@company.com", None),  # Kelvin sign: lower() would make it "k"
+        ("a" * 64 + "@company.com", "a" * 64 + "@company.com"),
+        ("a" * 65 + "@company.com", None),
+        ("a@" + "b" * 60 + "." + "c" * 200, None),
     ],
 )
 def test_normalize_email(raw: str, expected: str | None) -> None:
@@ -78,6 +100,8 @@ def test_domain_allowlist_is_exact(monkeypatch: pytest.MonkeyPatch) -> None:
     assert security.domain_allowed("anna@company.com")
     assert not security.domain_allowed("anna@sub.company.com")
     assert not security.domain_allowed("anna@company.com.evil.test")
+    # A link stored before addresses were checked strictly is refused on redeem.
+    assert not security.domain_allowed("a@evil.test,x@company.com")
 
 
 @pytest.mark.parametrize(

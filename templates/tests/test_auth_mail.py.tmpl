@@ -1,0 +1,27 @@
+"""The sign-in mail reaches a transport only for one plain address. No network."""
+
+from unittest.mock import MagicMock
+
+import pytest
+
+from {{app_name}}.auth import settings
+from {{app_name}}.auth.mail import message, smtp
+
+LINK = "https://app.test/_auth/verify?t=a"
+
+
+@pytest.mark.parametrize(
+    "to",
+    ["a@evil.test;x@b.test", "a@evil.test, x@b.test", "Anna <a@b.test>", "A@b.test", "a@b"],
+)
+def test_no_transport_is_handed_anything_but_one_plain_address(
+    monkeypatch: pytest.MonkeyPatch, to: str
+) -> None:
+    transport = MagicMock()
+    monkeypatch.setattr(settings, "MAIL_TRANSPORT", "smtp")
+    monkeypatch.setattr(smtp, "send", transport)
+    with pytest.raises(ValueError, match="one plain address"):
+        message.send_magic_link(to, LINK)
+    transport.assert_not_called()
+    message.send_magic_link("a@b.test", LINK)
+    transport.assert_called_once()

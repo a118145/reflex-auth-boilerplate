@@ -116,6 +116,12 @@ def test_expired_link_is_refused(db: Session) -> None:
     ("email", "outcome"),
     [
         ("not an address", "invalid_address"),
+        # Recipient lists and display names that once passed the domain check
+        # and were mailed to the evil.test address.
+        ("eve@evil.test;x@company.com", "invalid_address"),
+        ("eve@evil.test,x@company.com", "invalid_address"),
+        ('"eve@evil.test"@company.com', "invalid_address"),
+        ("eve@evil.test<x@company.com>", "invalid_address"),
         ("eve@evil.test", "domain_not_allowed"),
         ("eve@sub.company.com", "domain_not_allowed"),
         (ADMIN, "admin_address"),

@@ -89,6 +89,12 @@ Four layers, each with one job:
    memory-hard hash from the environment, at an unlinked route); the same
    person signing in the ordinary way gets an ordinary session. Privilege is
    never derived from an e-mail address or a client-supplied flag.
+6. **A recipient is exactly one plain address.** Every input that names
+   whom to mail goes through one strict check — one ASCII address, no
+   display name, quotes, list separators or second "@" — and the mail is
+   checked again where it is built. Mail libraries and APIs read anything
+   else as a list or a display name, so an allowlist that looks only behind
+   the last "@" sends a sign-in link outside the allowed domains.
 
 ## 3. Authorization: declared, default-deny
 
@@ -225,6 +231,8 @@ Ask these of any change to a multi-user app:
   grant, and do merge and delete handle it? (6.2)
 - Does a new public form write to the database? What bounds it? (2.2)
 - Can one user's action deny service to another? (2.3)
+- Does every input that names a mail recipient go through the one strict
+  address check, again where the mail is built? (2.6)
 - Is a new absolute URL built from configuration only? (1.6)
 
 ## Where each rule lives in a generated app
@@ -235,7 +243,7 @@ Ask these of any change to a multi-user app:
 | 1.3 what an event proves | `auth/middleware.py:event_origin`, `auth/upload_gate.py` | `tests/test_auth_event_origin.py`, `test_auth_upload_gate.py` |
 | 1.4–1.5 recheck, reset | `auth/middleware.py` | `tests/test_auth_middleware.py` |
 | 1.6–1.8 URLs, origin, GET/POST | `auth/security.py`, `auth/origin.py`, `auth/endpoints.py`, `rxconfig.py` | `tests/test_auth_security.py`, `test_auth_origin.py` |
-| 2 sign-in, limits, admin | `auth/service.py`, `auth/settings.py` | `tests/test_auth_service.py` |
+| 2 sign-in, limits, admin | `auth/service.py`, `auth/settings.py`, `auth/security.py`, `auth/mail/message.py` | `tests/test_auth_service.py`, `test_auth_security.py`, `test_auth_mail.py` |
 | 3 declared policy | `auth/policy.py`, `auth/authz.py` | `tests/test_auth_policy.py` |
 | 4 service is the gate | `service/`, `utils/db.py`, `states/handlers.py` | `tests/test_architecture.py`, `test_handlers.py`, `test_service_layout.py` |
 | 5 ownership, sharing | `service/sharing.py`, `service/groups.py`, `states/share_state.py` | `tests/test_sharing.py`, `test_groups.py`, `test_share_state.py` |
