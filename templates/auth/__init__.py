@@ -15,6 +15,7 @@ Module map:
 * ``upload_gate`` — ``POST /_upload`` needs a live session; grants for its event
 * ``housekeeping`` — daily purge of dead links, sessions, login attempts
 * ``middleware`` — strips the cookie from router data and gates every event
+* ``live``       — ``still_signed_in``: the session re-check for long background tasks
 * ``policy``     — public routes, route checks, ``auth_event``
 * ``authz``      — the authorization checks themselves
 * ``state``      — ``AuthState``: who is signed in, for rendering only

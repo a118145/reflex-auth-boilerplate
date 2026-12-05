@@ -131,6 +131,15 @@ Page loads arrive as `<OnLoadInternalState full name>.on_load_internal`;
 `state.router.route_id` is the matched route pattern (e.g.
 `/data/[item_id]`, `/404` for unknown paths).
 
+**Background tasks — verified on 0.10.1 only, not yet on 0.11.0.** The
+middleware runs once, before a `background=True` handler starts
+(`reflex_base/event/processor/base_state_processor.py`: `_preprocess`, then
+the lock is dropped and the task runs); nothing gates its later rounds.
+`auth/live.py:still_signed_in` therefore re-runs `_sync_identity` itself and
+reaches the root state through the private `state._get_root_state()`, also
+read on 0.10.1 only. Re-check both, and run `tests/test_auth_live.py`, on
+0.11.0 or after any upgrade.
+
 ## HTTP routes next to the app
 
 `rx.App(api_transformer=Starlette(...))`: Reflex adds CORS and mounts itself
