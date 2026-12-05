@@ -1,0 +1,27 @@
+"""The auth service package: its modules import each other in one direction."""
+
+import ast
+from pathlib import Path
+
+import {{app_name}}.auth.service as service
+
+# What each module may import from its siblings; ``__init__`` only re-exports.
+MAY_IMPORT: dict[str, set[str]] = {
+    "accounts": set(),
+    "audit_log": set(),
+    "sessions": {"audit_log"},
+    "links": {"accounts", "audit_log", "sessions"},
+    "admin_password": {"accounts", "audit_log", "sessions"},
+    "admin_actions": {"accounts", "audit_log", "sessions"},
+    "listings": {"accounts"},
+    "purge": {"sessions"},
+}
+
+
+def test_modules_import_siblings_in_one_direction_only() -> None:
+    paths = {p.stem: p for p in Path(service.__file__).parent.glob("*.py") if p.stem != "__init__"}
+    assert set(paths) == set(MAY_IMPORT)
+    for name, path in paths.items():
+        nodes = ast.walk(ast.parse(path.read_text()))
+        imported = {n.module for n in nodes if isinstance(n, ast.ImportFrom) and n.level == 1}
+        assert imported <= MAY_IMPORT[name], f"{name} imports {imported - MAY_IMPORT[name]}"
