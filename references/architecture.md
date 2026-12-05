@@ -214,7 +214,8 @@ live one layer down.
    are stored only as a digest. Refusals are logged: one nobody expected is
    a bug report.
 4. **Dead rows are purged** on a schedule (spent links, ended sessions, old
-   attempts); how long the audit log is kept is the operator's decision.
+   attempts), and so is the audit log after a fixed retention: long enough
+   for forensics, not forever, since it holds addresses and client IPs.
 5. **No phoning home.** No telemetry, CDN assets or third-party calls unless
    the project asks for them.
 

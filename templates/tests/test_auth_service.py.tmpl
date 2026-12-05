@@ -602,6 +602,7 @@ def test_purge_removes_only_dead_rows_past_the_cutoff(db: Session) -> None:
         "links": 0,
         "sessions": 0,
         "login_attempts": 0,
+        "audit": 0,
     }
 
     # Age every row past the cutoff.
@@ -614,7 +615,32 @@ def test_purge_removes_only_dead_rows_past_the_cutoff(db: Session) -> None:
     db.commit()
     counts = service.purge_expired(db, timedelta(days=30))
 
-    assert counts == {"links": 2, "sessions": 1, "login_attempts": 1}
+    assert counts == {"links": 2, "sessions": 1, "login_attempts": 1, "audit": 0}
     assert service.resolve_session(db, keep) is not None  # live session kept
     assert pending is not None and service.peek_link(db, pending)  # live link kept
     assert len(db.exec(select(AuthAuditEvent)).all()) == audit_before  # audit log kept
+
+
+def test_purge_drops_audit_rows_past_their_retention(db: Session) -> None:
+    day = timedelta(days=1)
+    for event, age in [
+        ("auth.login", 89 * day),
+        ("auth.login", 91 * day),
+        ("admin.user_blocked", 364 * day),
+        ("admin.user_blocked", 366 * day),
+        (service.ADMIN_CREDENTIAL, 400 * day),
+    ]:
+        db.add(AuthAuditEvent(event=event, detail=f"{age.days}", created_at=now() - age))
+    db.commit()
+    service.check_admin_credential(db)  # writes the newest credential row ...
+    db.exec(
+        update(AuthAuditEvent)
+        .where(col(AuthAuditEvent.detail).not_in(["89", "91", "364", "366", "400"]))
+        .values(created_at=now() - 500 * day)
+    )
+    db.commit()  # ... which then is older than any retention
+    assert service.purge_expired(db, timedelta(days=30))["audit"] == 3
+    oldest_first = col(AuthAuditEvent.created_at)
+    kept = db.exec(select(AuthAuditEvent.event, AuthAuditEvent.detail).order_by(oldest_first))
+    [(credential, _), *rest] = kept.all()
+    assert credential == service.ADMIN_CREDENTIAL and [d for _, d in rest] == ["364", "89"]

@@ -39,7 +39,8 @@ The result of applying it:
   carry which check, no query outside the service, every person column
   covered by merge and delete, what an event may say about who is signed in.
 - A daily lifespan task deletes spent links, ended sessions and old login
-  attempts (`AUTH_PURGE_AFTER_DAYS`, default 30); the audit log is kept.
+  attempts (`AUTH_PURGE_AFTER_DAYS`, default 30) and audit events after 90
+  days (`auth.*`) or 365 days (`admin.*`).
 
 **Read before changing anything**, in this order:
 

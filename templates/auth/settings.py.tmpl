@@ -30,7 +30,9 @@ whole /64 and could rotate through it.
 | ``AUTH_ADMIN_MAX_FAILURES_PER_IP`` | 5 | Failed admin logins per IP per lockout window. |
 | ``AUTH_ADMIN_MAX_FAILURES_GLOBAL`` | 20 | Failed admin logins from all IPs per lockout window after which each IP is allowed only one failure. It never locks an IP that has not failed. |
 | ``AUTH_ADMIN_LOCKOUT_SECONDS`` | 900 | The lockout window. |
-| ``AUTH_PURGE_AFTER_DAYS`` | 30 | Used/expired links, ended sessions and login attempts older than this are deleted daily. The audit log is kept. |
+| ``AUTH_PURGE_AFTER_DAYS`` | 30 | Used/expired links, ended sessions and login attempts older than this are deleted daily. |
+| ``AUTH_AUDIT_RETENTION_DAYS`` | 90 | ``auth.*`` audit events older than this are deleted daily. |
+| ``AUTH_ADMIN_AUDIT_RETENTION_DAYS`` | 365 | The same for ``admin.*`` events; the newest ``admin.credential`` row is always kept. |
 | ``AUTH_TRUSTED_PROXIES`` | — | Comma-separated proxy IPs whose ``X-Forwarded-For`` is believed. |
 | ``AUTH_ALLOW_NULL_ORIGIN`` | off | Set to ``1`` only behind a proxy that forces ``Referrer-Policy: no-referrer`` on plain HTTP, where browsers send ``Origin: null`` and no ``Sec-Fetch-Site``. Lets such form POSTs through; ``SameSite=Lax`` remains. |
 | ``MAIL_TRANSPORT`` | — | ``console`` (dev only), ``smtp``, ``mailgun`` or ``graph``. |
@@ -110,6 +112,8 @@ ADMIN_MAX_FAILURES_GLOBAL = _positive_int("AUTH_ADMIN_MAX_FAILURES_GLOBAL", 20)
 ADMIN_LOCKOUT = _seconds("AUTH_ADMIN_LOCKOUT_SECONDS", 900)
 
 PURGE_AFTER = timedelta(days=_positive_int("AUTH_PURGE_AFTER_DAYS", 30))
+AUDIT_RETENTION = timedelta(days=_positive_int("AUTH_AUDIT_RETENTION_DAYS", 90))
+ADMIN_AUDIT_RETENTION = timedelta(days=_positive_int("AUTH_ADMIN_AUDIT_RETENTION_DAYS", 365))
 
 TRUSTED_PROXIES = _csv("AUTH_TRUSTED_PROXIES")
 
