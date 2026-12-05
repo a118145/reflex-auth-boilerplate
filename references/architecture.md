@@ -217,6 +217,7 @@ Ask these of any change to a multi-user app:
   about the caller? (1.3)
 - Does any new value in client state, a URL, a log or an error message
   derive from a secret? (1.1, 7.1)
+- Does a protection that can switch itself off say so at startup? (7.2)
 - Is a new page or handler public? Is that in the pinned list? (3.1)
 - After a framework upgrade: is every way a page opens, and every way a
   handler is reached, still behind the gate? (1.3, 3.6)
@@ -229,7 +230,6 @@ Ask these of any change to a multi-user app:
 - Does a new public form write to the database? What bounds it? (2.2)
 - Can one user's action deny service to another? (2.3)
 - Is a new absolute URL built from configuration only? (1.6)
-- Does a protection that can switch itself off say so at startup? (7.2)
 
 ## Where each rule lives in a generated app
 
