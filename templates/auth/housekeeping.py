@@ -1,4 +1,5 @@
-"""Daily clean-up of auth rows that can no longer matter.
+"""Daily clean-up of auth rows that can no longer matter, after ending admin
+sessions if the admin credentials changed (``service.check_admin_credential``).
 
 Registered as a Reflex lifespan task (``app.register_lifespan_task``), so it
 runs inside the backend process: once at start, then every 24 hours, until
@@ -20,6 +21,7 @@ INTERVAL_SECONDS = 24 * 60 * 60
 
 def _purge() -> None:
     with rx.session() as db:
+        service.check_admin_credential(db)
         service.purge_expired(db, settings.PURGE_AFTER)
 
 

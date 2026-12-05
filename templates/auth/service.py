@@ -12,6 +12,7 @@ for the audit log only — callers show the same message for all of them.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import threading
 from datetime import datetime, timedelta
 from typing import Literal
@@ -147,7 +148,8 @@ def _create_session(
             is_admin=is_admin,
             client_ip=client_ip,
             user_agent=user_agent[:300],
-            expires_at=now() + settings.SESSION_EXPIRATION,
+            expires_at=now()
+            + (settings.ADMIN_SESSION_EXPIRATION if is_admin else settings.SESSION_EXPIRATION),
         )
     )
     user.last_login_at = now()
@@ -436,7 +438,8 @@ def admin_login(
 
 def resolve_session(db: Session, token_hash: str) -> Identity | None:
     """The identity behind a session-token digest, if the session is live and
-    its account is not blocked."""
+    its account is not blocked. An admin session ends once ``ADMIN_EMAIL``
+    names another address."""
     if not token_hash:
         return None
     row = db.exec(select(AuthSession).where(AuthSession.token_hash == token_hash)).first()
@@ -444,6 +447,8 @@ def resolve_session(db: Session, token_hash: str) -> Identity | None:
         return None
     user = db.get(AuthUser, row.user_id)
     if user is None or user.blocked_at is not None:
+        return None
+    if row.is_admin and row.email != settings.ADMIN_EMAIL:
         return None
     return Identity(session_id=row.id, user_id=row.user_id, email=row.email, is_admin=row.is_admin)
 
@@ -474,6 +479,29 @@ def logout(db: Session, token_hash: str, *, everywhere: bool, client_ip: str) ->
         detail=f"sessions={count}",
     )
     db.commit()
+
+
+ADMIN_CREDENTIAL = "admin.credential"
+
+
+def check_admin_credential(db: Session) -> int:
+    """End every admin session when ``ADMIN_EMAIL`` or ``ADMIN_PASSWORD_HASH``
+    changed since the last check, or none was recorded. The audit row keeps a
+    SHA-256 fingerprint of both, never the hash. Returns the sessions ended."""
+    credential = f"{settings.ADMIN_EMAIL or ''}\n{settings.ADMIN_PASSWORD_HASH or ''}"
+    fingerprint = hashlib.sha256(credential.encode()).hexdigest()
+    last = db.exec(
+        select(AuthAuditEvent.detail)
+        .where(col(AuthAuditEvent.event) == ADMIN_CREDENTIAL)
+        .order_by(col(AuthAuditEvent.id).desc())
+    ).first()
+    if last == fingerprint:
+        return 0
+    count = _revoke_where(db, col(AuthSession.is_admin).is_(True))
+    audit(db, ADMIN_CREDENTIAL, detail=fingerprint)
+    db.commit()
+    log.info("auth.admin_sessions_revoked", sessions=count)
+    return count
 
 
 # --------------------------------------------------------------------------
