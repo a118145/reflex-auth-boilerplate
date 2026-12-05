@@ -73,6 +73,13 @@ Four layers, each with one job:
    thing for a known address, an unknown one, a blocked account, a foreign
    domain and a rate-limited request, and takes the same time (send mail off
    the request path; verify a dummy hash for unknown users).
+
+   **A recipient is exactly one plain address.** Every input that names
+   whom to mail goes through one strict check — one ASCII address, no
+   display name, quotes, list separators or second "@" — and the mail is
+   checked again where it is built. Mail libraries and APIs read anything
+   else as a list or a display name, so an allowlist that looks only behind
+   the last "@" sends a sign-in link outside the allowed domains.
 2. **Rate limits on every public write**, per account *and* per client
    address, and a cap on requests of any outcome — a public form that
    writes an audit row per request is otherwise an unbounded write.
@@ -89,12 +96,6 @@ Four layers, each with one job:
    memory-hard hash from the environment, at an unlinked route); the same
    person signing in the ordinary way gets an ordinary session. Privilege is
    never derived from an e-mail address or a client-supplied flag.
-6. **A recipient is exactly one plain address.** Every input that names
-   whom to mail goes through one strict check — one ASCII address, no
-   display name, quotes, list separators or second "@" — and the mail is
-   checked again where it is built. Mail libraries and APIs read anything
-   else as a list or a display name, so an allowlist that looks only behind
-   the last "@" sends a sign-in link outside the allowed domains.
 
 ## 3. Authorization: declared, default-deny
 
@@ -232,7 +233,7 @@ Ask these of any change to a multi-user app:
 - Does a new public form write to the database? What bounds it? (2.2)
 - Can one user's action deny service to another? (2.3)
 - Does every input that names a mail recipient go through the one strict
-  address check, again where the mail is built? (2.6)
+  address check, again where the mail is built? (2.1)
 - Is a new absolute URL built from configuration only? (1.6)
 
 ## Where each rule lives in a generated app
