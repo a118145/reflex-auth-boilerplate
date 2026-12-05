@@ -239,7 +239,10 @@ Admin is a property of the session (`AuthSession.is_admin`, set only by the
 password login). The admin account's addresses never receive magic links,
 and it cannot be blocked, merged or deleted. The admin manages accounts,
 sessions and groups; there is **no admin bypass** on other people's data in
-`service/`. `ADMIN_PASSWORD_HASH` is scrypt
+`service/`. Every admin use case in `auth/service.py` (end a session,
+block, merge, delete, and the lists and counts behind the admin pages)
+takes `actor_user_id` and raises `NotAdmin` unless it is the admin account,
+in addition to `admin_event` on its handler. `ADMIN_PASSWORD_HASH` is scrypt
 (N=2^17, r=8, p=1) in a `:`-separated format — `$` would be mangled by
 docker compose / `.env` interpolation.
 Each password check (128 MiB of scrypt) is committed as a failed

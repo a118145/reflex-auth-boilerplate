@@ -50,6 +50,10 @@ class AdminActionError(Exception):
     """An admin action that is refused; the message is shown to the admin."""
 
 
+class NotAdmin(PermissionError):
+    """The acting user is not the admin account: the call is refused."""
+
+
 # --------------------------------------------------------------------------
 # Audit
 
@@ -108,6 +112,12 @@ def admin_user_id(db: Session) -> int | None:
 
 def _is_admin_account(db: Session, user_id: int) -> bool:
     return user_id == admin_user_id(db)
+
+
+def _require_admin(db: Session, actor_user_id: int) -> None:
+    """Refuse unless ``actor_user_id`` is the account that owns ``ADMIN_EMAIL``."""
+    if not _is_admin_account(db, actor_user_id):
+        raise NotAdmin("Only the admin may do this.")
 
 
 def _is_admin_address(db: Session, email: str, user: AuthUser | None) -> bool:
@@ -467,11 +477,13 @@ def logout(db: Session, token_hash: str, *, everywhere: bool, client_ip: str) ->
 
 
 # --------------------------------------------------------------------------
-# Admin actions. Authorization is enforced by ``auth=is_admin`` on the event
-# handlers that call these; the checks below protect the data, not the caller.
+# Admin actions. Each one checks that its actor is the admin account
+# (``_require_admin``), in addition to ``auth=is_admin`` on the event handlers
+# that call them; the remaining checks protect the data.
 
 
 def revoke_session(db: Session, session_id: int, *, actor_user_id: int) -> None:
+    _require_admin(db, actor_user_id)
     row = db.get(AuthSession, session_id)
     if row is None:
         raise AdminActionError("That session no longer exists.")
@@ -487,6 +499,7 @@ def revoke_session(db: Session, session_id: int, *, actor_user_id: int) -> None:
 
 
 def set_blocked(db: Session, user_id: int, blocked: bool, *, actor_user_id: int) -> None:
+    _require_admin(db, actor_user_id)
     user = db.get(AuthUser, user_id)
     if user is None:
         raise AdminActionError("That account no longer exists.")
@@ -509,6 +522,7 @@ def merge_users(db: Session, source_id: int, target_id: int, *, actor_user_id: i
     """Fold ``source`` into ``target``: its addresses move over, app data is
     re-pointed by ``merge_hooks``, every session of both accounts ends, and the
     source account is deleted. All in one transaction."""
+    _require_admin(db, actor_user_id)
     if source_id == target_id:
         raise AdminActionError("Pick two different accounts.")
     source, target = db.get(AuthUser, source_id), db.get(AuthUser, target_id)
@@ -546,6 +560,7 @@ def delete_user(db: Session, user_id: int, new_owner_id: int, *, actor_user_id: 
     """Delete an account: ``merge_hooks.HAND_OVER_HOOKS`` give its app data to
     ``new_owner_id``, then its addresses, sessions and links go. All in one
     transaction; the audit log keeps the bare id."""
+    _require_admin(db, actor_user_id)
     if user_id == actor_user_id:
         raise AdminActionError("You cannot delete your own account.")
     if user_id == new_owner_id:
@@ -662,7 +677,8 @@ def _live_session_filter() -> list[ColumnElement[bool]]:
     return [col(AuthSession.revoked_at).is_(None), col(AuthSession.expires_at) > now()]
 
 
-def list_users(db: Session) -> list[UserRow]:
+def list_users(db: Session, *, actor_user_id: int) -> list[UserRow]:
+    _require_admin(db, actor_user_id)
     emails = _emails_by_user(db)
     admin_id = admin_user_id(db)
     counts = dict(
@@ -687,7 +703,8 @@ def list_users(db: Session) -> list[UserRow]:
     ]
 
 
-def list_sessions(db: Session) -> list[SessionRow]:
+def list_sessions(db: Session, *, actor_user_id: int) -> list[SessionRow]:
+    _require_admin(db, actor_user_id)
     rows = db.exec(
         select(AuthSession)
         .where(*_live_session_filter())
@@ -709,7 +726,8 @@ def list_sessions(db: Session) -> list[SessionRow]:
     ]
 
 
-def list_audit(db: Session, limit: int = 200) -> list[AuditRow]:
+def list_audit(db: Session, *, actor_user_id: int, limit: int = 200) -> list[AuditRow]:
+    _require_admin(db, actor_user_id)
     emails = _emails_by_user(db)
 
     def who(user_id: int | None) -> str:
@@ -744,8 +762,9 @@ class AdminCounts:
     audit_last_week: int
 
 
-def admin_counts(db: Session) -> AdminCounts:
+def admin_counts(db: Session, *, actor_user_id: int) -> AdminCounts:
     """The three numbers on the admin dashboard."""
+    _require_admin(db, actor_user_id)
 
     def count(table: type, *where: ColumnElement[bool]) -> int:
         return int(db.exec(select(func.count()).select_from(table).where(*where)).one())

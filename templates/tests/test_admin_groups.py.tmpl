@@ -72,7 +72,7 @@ def test_add_and_remove_members(
     db: Session, admin: AdminState, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     users = [UserRow(i, f"u{i}@lab.org", "", "", i == 9, 0, False) for i in (7, 8, 9)]
-    monkeypatch.setattr(auth_service, "list_users", lambda _: users)
+    monkeypatch.setattr(auth_service, "list_users", lambda _db, actor_user_id: users)
     group = service.create_group(db, ADMIN, "Lab A")
     _call(admin, "open_members", group.id)
     assert [u.id for u in admin.member_candidates] == [7, 8]  # 9 is blocked

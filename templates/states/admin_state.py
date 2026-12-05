@@ -102,7 +102,7 @@ class AdminState(rx.State):
     @admin_event
     @toast_errors
     async def load_dashboard(self) -> None:
-        counts = await call(service.admin_counts)
+        counts = await call(service.admin_counts, actor_user_id=await self._actor_id())
         self.group_count = str(len(await call(core.group_list)))
         self.user_count = str(counts.users)
         self.session_count = str(counts.live_sessions)
@@ -111,17 +111,17 @@ class AdminState(rx.State):
     @admin_event
     @toast_errors
     async def load_users(self) -> None:
-        self.users = await call(service.list_users)
+        self.users = await call(service.list_users, actor_user_id=await self._actor_id())
 
     @admin_event
     @toast_errors
     async def load_sessions(self) -> None:
-        self.sessions = await call(service.list_sessions)
+        self.sessions = await call(service.list_sessions, actor_user_id=await self._actor_id())
 
     @admin_event
     @toast_errors
     async def load_audit(self) -> None:
-        self.audit = await call(service.list_audit)
+        self.audit = await call(service.list_audit, actor_user_id=await self._actor_id())
 
     @admin_event
     def ask_block(self, user_id: int, blocked: bool) -> None:
@@ -250,7 +250,7 @@ class AdminState(rx.State):
         return [AdminState.load_groups, notify_success(f'Deleted group "{self.group_label}".')]
 
     async def _load_members(self) -> None:
-        self.users = await call(service.list_users)
+        self.users = await call(service.list_users, actor_user_id=await self._actor_id())
         self.member_ids = await call(core.group_members, self.group_id) if self.group_id else []
 
     @admin_event
