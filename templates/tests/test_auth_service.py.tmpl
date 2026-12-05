@@ -20,6 +20,7 @@ from {{app_name}}.auth.models import (
     now,
     utc,
 )
+from {{app_name}}.auth.service import admin_password
 from {{app_name}}.service import GroupMember
 
 from .conftest import Probe
@@ -336,12 +337,12 @@ def test_admin_login_is_locked_while_both_hash_slots_are_busy(
 
     monkeypatch.setattr(security, "verify_password", spy)
     for _ in range(2):
-        assert service._ADMIN_HASHING.acquire(blocking=False)
+        assert admin_password._ADMIN_HASHING.acquire(blocking=False)
     try:
         assert _admin_outcome(db, ADMIN_PASSWORD, IP) == "locked"
     finally:
         for _ in range(2):
-            service._ADMIN_HASHING.release()
+            admin_password._ADMIN_HASHING.release()
     assert calls == [] and db.exec(select(AuthLoginAttempt)).all() == []
     assert _admin_outcome(db, ADMIN_PASSWORD, IP) == "ok"
 
