@@ -232,15 +232,23 @@ def _from_ip(db: Session, column: Mapped[str], client_ip: str, *where: ColumnEle
     return sum(n for ip, n in db.exec(query).all() if security.rate_key(ip) == key)
 
 
-def _audited(db: Session, event: str, client_ip: str) -> int:
-    """How often ``event`` was audited for this IP bucket in the rate window."""
-    return _from_ip(
-        db,
-        col(AuthAuditEvent.client_ip),
-        client_ip,
+def _audited(
+    db: Session,
+    event: str,
+    client_ip: str,
+    *,
+    detail: str | None = None,
+    window: timedelta | None = None,
+) -> int:
+    """How often ``event`` (with ``detail``, if given) was audited for this IP
+    bucket in ``window``, by default the link rate window."""
+    where = [
         col(AuthAuditEvent.event) == event,
-        col(AuthAuditEvent.created_at) >= now() - settings.LINK_RATE_WINDOW,
-    )
+        col(AuthAuditEvent.created_at) >= now() - (window or settings.LINK_RATE_WINDOW),
+    ]
+    if detail is not None:
+        where.append(col(AuthAuditEvent.detail) == detail)
+    return _from_ip(db, col(AuthAuditEvent.client_ip), client_ip, *where)
 
 
 def _recent_links(db: Session, *, email: str | None = None, client_ip: str | None = None) -> int:
@@ -279,8 +287,11 @@ def redeem_link(
         select(AuthLinkToken).where(AuthLinkToken.token_hash == security.token_hash(token))
     ).first()
     if row is None or row.used_at is not None or utc(row.expires_at) <= now():
-        audit(db, "auth.login_failed", client_ip=client_ip, detail="link_invalid")
-        db.commit()
+        # Anyone can post made-up tokens: noted once per IP and window, like
+        # LINK_FLOOD, so they cannot grow the audit table without end.
+        if not _audited(db, "auth.login_failed", client_ip, detail="link_invalid"):
+            audit(db, "auth.login_failed", client_ip=client_ip, detail="link_invalid")
+            db.commit()
         return None
 
     # Atomic single use: two concurrent requests cannot both win this update.
@@ -349,8 +360,11 @@ def admin_login(
     overall = int(db.exec(select(func.count()).select_from(AuthLoginAttempt).where(*failed)).one())
     under_attack = overall >= settings.ADMIN_MAX_FAILURES_GLOBAL
     if per_ip >= (1 if under_attack else settings.ADMIN_MAX_FAILURES_PER_IP):
-        audit(db, "auth.admin_locked", client_ip=client_ip, detail=f"ip={per_ip} global={overall}")
-        db.commit()
+        # Noted once per IP and lockout window, however often it retries.
+        if not _audited(db, "auth.admin_locked", client_ip, window=settings.ADMIN_LOCKOUT):
+            detail = f"ip={per_ip} global={overall}"
+            audit(db, "auth.admin_locked", client_ip=client_ip, detail=detail)
+            db.commit()
         return None, "locked"
 
     email = security.normalize_email(raw_email)
