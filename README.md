@@ -43,7 +43,7 @@ multi-user apps**. It carries two things:
   about who is signed in.
 - Mail via **Microsoft Graph**, **SMTP**, **Mailgun**, or console (dev).
 - A daily clean-up of spent links, ended sessions and old login attempts
-  (the audit log is kept).
+  (after 30 days) and of audit events (after 90 days, admin actions 365).
 
 ## Security in one paragraph
 

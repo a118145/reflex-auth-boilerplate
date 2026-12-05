@@ -627,9 +627,14 @@ def delete_user(db: Session, user_id: int, new_owner_id: int, *, actor_user_id: 
 def purge_expired(db: Session, older_than: timedelta) -> dict[str, int]:
     """Delete auth rows that can no longer matter, once they are older than
     ``older_than``: spent or expired links, ended or expired sessions, and
-    admin login attempts (the lockout window is far shorter). The audit log
-    and accounts are never touched. Returns the deleted counts per table."""
+    admin login attempts (the lockout window is far shorter). Audit events
+    go after ``AUDIT_RETENTION`` (``auth.*``) or ``ADMIN_AUDIT_RETENTION``
+    (``admin.*``), except the newest ``admin.credential`` row, which
+    ``check_admin_credential`` compares with. Accounts are never touched.
+    Returns the deleted counts per table."""
     cutoff = now() - older_than
+    event, created = col(AuthAuditEvent.event), col(AuthAuditEvent.created_at)
+    credential = db.exec(select(func.max(AuthAuditEvent.id)).where(event == ADMIN_CREDENTIAL)).one()
     results = {
         "links": db.exec(
             delete(AuthLinkToken).where(
@@ -644,6 +649,15 @@ def purge_expired(db: Session, older_than: timedelta) -> dict[str, int]:
         ),
         "login_attempts": db.exec(
             delete(AuthLoginAttempt).where(col(AuthLoginAttempt.created_at) < cutoff)
+        ),
+        "audit": db.exec(
+            delete(AuthAuditEvent).where(
+                col(AuthAuditEvent.id) != (credential or 0),
+                or_(
+                    event.startswith("auth.") & (created < now() - settings.AUDIT_RETENTION),
+                    event.startswith("admin.") & (created < now() - settings.ADMIN_AUDIT_RETENTION),
+                ),
+            )
         ),
     }
     db.commit()

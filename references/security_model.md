@@ -281,8 +281,9 @@ owner column) or as a grant (`GRANTEE_COLUMNS`, memberships, shares);
 
 `auth/service.py:audit()` writes `AuthAuditEvent` rows and a structlog event.
 Addresses without an account are stored only as a 16-hex-digit SHA-256
-prefix. The audit table is never purged; deciding how long to keep it is
-the operator's call. (Apps from scaffold versions before the logging fix
+prefix. Rows are kept for a fixed time, then purged (see Housekeeping):
+long enough for forensics, not forever — the rows hold addresses and IPs.
+(Apps from scaffold versions before the logging fix
 drop `INFO` events, so there only the table records them.)
 
 ## Housekeeping
@@ -292,7 +293,10 @@ drop `INFO` events, so there only the table records them.)
 revoked or expired, and admin login attempts — each only once older than
 `AUTH_PURGE_AFTER_DAYS` (30). Rows inside that window stay for the admin's
 session list and for forensics; the lockout window (15 min) is far shorter.
-A failed run is logged and retried the next day.
+Audit events go after `AUTH_AUDIT_RETENTION_DAYS` (90, `auth.*`) or
+`AUTH_ADMIN_AUDIT_RETENTION_DAYS` (365, `admin.*`); the newest
+`admin.credential` row always stays, since `check_admin_credential` compares
+with it. A failed run is logged and retried the next day.
 
 ## Known limits
 
