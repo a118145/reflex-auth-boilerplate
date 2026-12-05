@@ -1,0 +1,37 @@
+"""Long background tasks stop when the session behind them ends."""
+
+import asyncio
+import time
+from typing import Any
+
+import pytest
+from reflex.state import State
+
+from {{app_name}}.auth import live, middleware
+from {{app_name}}.auth.service import Identity
+from {{app_name}}.auth.settings import SESSION_RECHECK
+from {{app_name}}.auth.state import AuthState
+from {{app_name}}.states.admin_state import AdminState
+
+ADMIN = Identity(session_id=1, user_id=1, email="admin@company.com", is_admin=True)
+
+
+def test_a_revoked_session_is_noticed_within_the_recheck_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sessions = {"digest": ADMIN}
+    monkeypatch.setattr(middleware, "lookup_session", sessions.get)
+    internal: dict[str, Any] = {"_reflex_internal_init": True}
+    root = State(**internal)
+    auth = asyncio.run(root.get_state(AuthState))
+    admin = asyncio.run(root.get_state(AdminState))
+    auth._apply("digest", ADMIN, time.time())
+    admin.user_count = "3"
+
+    assert asyncio.run(live.still_signed_in(admin))
+    del sessions["digest"]  # revoked, or the account blocked
+    assert asyncio.run(live.still_signed_in(admin))  # not asked again yet
+    auth._checked_at -= SESSION_RECHECK.total_seconds() + 1
+    assert not asyncio.run(live.still_signed_in(admin))
+    assert not auth.is_authenticated and auth._identity() is None
+    assert admin.user_count == "—"  # signed out as the middleware does: app states reset

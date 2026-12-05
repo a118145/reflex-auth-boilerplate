@@ -164,7 +164,10 @@ never passes through a Reflex state.
    signed-out visitor) — and
    otherwise when the last check is older than `AUTH_SESSION_RECHECK_SECONDS`
    (60) — this bounds how long an ended session or blocked account keeps
-   working;
+   working. A background task (`*_task`) passes the gate once, when it
+   starts; a task that loops calls `auth/live.py:still_signed_in` inside
+   `async with self` on every round, which runs this same step and returns
+   `False` once the session has ended;
 3. when the signed-in user changes, **reset every app state** (Enterprise:
    "logout resets protected state");
 4. apply `auth/policy.py`:

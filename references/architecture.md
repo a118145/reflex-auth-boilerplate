@@ -48,7 +48,9 @@ Four layers, each with one job:
    (socket, plain HTTP, upload, background task, chained event) what it may
    say about the caller's identity; the default is "nothing".
 4. **Sessions are revocable and re-checked.** The identity cached for a
-   connection is re-read from the database on every navigation and at least
+   connection — and, on each round, the one a long background task acts
+   for (the gate saw that task only when it started) — is re-read from the
+   database on every navigation and at least
    every N seconds (60), so ending a session or blocking an account takes
    effect within that bound. Expiry is enforced by the server. The re-check
    is a database read in front of every event: like every query, it runs
@@ -231,6 +233,7 @@ Ask these of any change to a multi-user app:
 
 - Is there a new way for a request to reach a handler? What does it prove
   about the caller? (1.3)
+- Does a long-running or background task re-check the session each round? (1.4)
 - Does any new value in client state, a URL, a log or an error message
   derive from a secret? (1.1, 7.1)
 - Does a protection that can switch itself off say so at startup? (7.2)
@@ -261,7 +264,7 @@ Ask these of any change to a multi-user app:
 | --- | --- | --- |
 | 1.1–1.2 cookie, digest | `auth/endpoints.py`, `auth/cookie.py`, `auth/security.py` | `tests/test_auth_security.py` |
 | 1.3 what an event proves | `auth/middleware.py:event_origin`, `auth/upload_gate.py` | `tests/test_auth_event_origin.py`, `test_auth_upload_gate.py` |
-| 1.4–1.5 recheck, reset | `auth/middleware.py` | `tests/test_auth_middleware.py` |
+| 1.4–1.5 recheck, reset | `auth/middleware.py`, `auth/live.py` | `tests/test_auth_middleware.py`, `test_auth_live.py` |
 | 1.6–1.8 URLs, origin, GET/POST | `auth/security.py`, `auth/origin.py`, `auth/endpoints.py`, `rxconfig.py` | `tests/test_auth_security.py`, `test_auth_origin.py` |
 | 2 sign-in, limits, admin | `auth/service.py`, `auth/settings.py`, `auth/security.py`, `auth/mail/message.py` | `tests/test_auth_service.py`, `test_auth_security.py`, `test_auth_mail.py` |
 | 3 declared policy | `auth/policy.py`, `auth/authz.py` | `tests/test_auth_policy.py` |

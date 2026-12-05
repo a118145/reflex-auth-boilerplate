@@ -102,7 +102,8 @@ ROUTE_CHECKS: dict[str, AuthCheck] = {
 # The event decorators for handlers that need more than a signed-in user.
 # Named for what they require, defined once: a state never builds its own
 # from ``auth_event(auth=...)``, so the same name cannot mean different checks
-# in different modules. ``*_task`` is the background-task form.
+# in different modules. ``*_task`` is the background-task form: the gate checks
+# it once, at the start; a task that loops calls ``live.still_signed_in`` each round.
 share_owner_event = auth_event(auth=authz.owns_open_share_target)
 admin_event = auth_event(auth=authz.is_admin)
 admin_task = auth_event(auth=authz.is_admin, background=True)
