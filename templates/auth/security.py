@@ -5,6 +5,7 @@ import functools
 import hashlib
 import hmac
 import ipaddress
+import re
 import secrets
 from urllib.parse import urlsplit
 
@@ -35,17 +36,31 @@ def email_hash(email: str) -> str:
     return hashlib.sha256(email.strip().lower().encode()).hexdigest()[:16]
 
 
+# One plain address and nothing else: no quotes, angle brackets, commas,
+# semicolons or a second "@", which mail libraries and APIs read as a display
+# name or a list of recipients (and so as someone other than the domain says).
+_LOCAL_PART = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*")
+_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_DOMAIN = re.compile(rf"{_LABEL}(?:\.{_LABEL})+")
+
+
 def normalize_email(email: str) -> str | None:
-    """Lower-cased address, or ``None`` if it is not plausibly one."""
-    email = email.strip().lower()
-    local, _, domain = email.rpartition("@")
-    if not local or "." not in domain or any(c.isspace() for c in email) or len(email) > 254:
+    """Lower-cased address, or ``None`` unless it is one plain ASCII address."""
+    email = email.strip()
+    if not email.isascii():
+        return None
+    email = email.lower()
+    local, _, domain = email.partition("@")
+    if len(email) > 254 or len(local) > 64:
+        return None
+    if not _LOCAL_PART.fullmatch(local) or not _DOMAIN.fullmatch(domain):
         return None
     return email
 
 
 def domain_allowed(email: str) -> bool:
-    return email.rpartition("@")[2] in settings.ALLOWED_DOMAINS
+    plain = normalize_email(email) == email  # e.g. a link stored before the check was strict
+    return plain and email.rpartition("@")[2] in settings.ALLOWED_DOMAINS
 
 
 def hash_password(password: str) -> str:

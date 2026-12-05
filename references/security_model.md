@@ -9,7 +9,7 @@ reason at least as strong.
 ## Requirements this implements
 
 - Magic-link sign-in, restricted to an e-mail **domain allowlist**
-  (`AUTH_ALLOWED_DOMAINS`, exact match).
+  (`AUTH_ALLOWED_DOMAINS`, exact match) — for exactly one plain address.
 - **Every page is protected**, no exceptions, except a public landing page
   without navigation (slogan, logo, sign-in form), the unlinked admin login
   and `/forbidden`.
@@ -130,6 +130,15 @@ A Reflex event cannot set an HttpOnly cookie, so these are plain HTTP:
 The GET/POST split exists because corporate mail scanners (Outlook Safe
 Links) fetch every link in a mail. A GET that signed in would let the scanner
 spend — or use — the token.
+
+Addresses: `security.normalize_email` accepts one plain ASCII address and
+nothing else — no display name, quotes, `,` or `;` lists, second "@" or
+non-ASCII (`"\u212a".lower()` is "k"). Mail libraries and APIs read
+`eve@evil.test,x@company.com` as two recipients, and a domain check that
+looks behind the last "@" let such an input mail a sign-in link to
+`eve@evil.test`. Sign-in, the admin login and sharing by address all go
+through it; `domain_allowed` re-checks stored links, and `MailMessage`
+refuses any other `to`, so no transport can be handed one.
 
 CSRF: every POST must carry an `Origin` of the app's own `deploy_url` or
 `api_url` (fallback `Sec-Fetch-Site: same-origin|same-site`;

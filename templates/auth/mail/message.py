@@ -5,6 +5,7 @@ import html
 import os
 
 from .. import settings
+from ..security import normalize_email
 
 
 @dataclasses.dataclass(frozen=True)
@@ -13,6 +14,12 @@ class MailMessage:
     subject: str
     text: str
     html: str
+
+    def __post_init__(self) -> None:
+        # Every transport sends one of these, so none can be handed a list of
+        # recipients or a display name (a "To" its library would split).
+        if normalize_email(self.to) != self.to:
+            raise ValueError("A sign-in mail goes to exactly one plain address.")
 
 
 def env(name: str) -> str:
