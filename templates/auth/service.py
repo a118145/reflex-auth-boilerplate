@@ -12,6 +12,7 @@ for the audit log only — callers show the same message for all of them.
 from __future__ import annotations
 
 import dataclasses
+import threading
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -339,6 +340,18 @@ def redeem_link(
 
 AdminOutcome = Literal["ok", "invalid", "locked", "disabled"]
 
+# Each password check is a 128 MiB scrypt. At most two run at once; a login
+# arriving while both are busy is answered as locked, without hashing.
+_ADMIN_HASHING = threading.BoundedSemaphore(2)
+
+
+def _admin_locked(db: Session, client_ip: str, detail: str) -> tuple[None, AdminOutcome]:
+    # Noted once per IP and lockout window, however often it retries.
+    if not _audited(db, "auth.admin_locked", client_ip, window=settings.ADMIN_LOCKOUT):
+        audit(db, "auth.admin_locked", client_ip=client_ip, detail=detail)
+        db.commit()
+    return None, "locked"
+
 
 def admin_login(
     db: Session, raw_email: str, password: str, *, client_ip: str, user_agent: str
@@ -360,21 +373,24 @@ def admin_login(
     overall = int(db.exec(select(func.count()).select_from(AuthLoginAttempt).where(*failed)).one())
     under_attack = overall >= settings.ADMIN_MAX_FAILURES_GLOBAL
     if per_ip >= (1 if under_attack else settings.ADMIN_MAX_FAILURES_PER_IP):
-        # Noted once per IP and lockout window, however often it retries.
-        if not _audited(db, "auth.admin_locked", client_ip, window=settings.ADMIN_LOCKOUT):
-            detail = f"ip={per_ip} global={overall}"
-            audit(db, "auth.admin_locked", client_ip=client_ip, detail=detail)
-            db.commit()
-        return None, "locked"
+        return _admin_locked(db, client_ip, f"ip={per_ip} global={overall}")
+    if not _ADMIN_HASHING.acquire(blocking=False):
+        return _admin_locked(db, client_ip, "busy")
+    try:
+        # Counted as a failure before the hash is paid for, so attempts in
+        # flight already count against the limit; a correct password flips it.
+        attempt = AuthLoginAttempt(client_ip=client_ip, success=False)
+        db.add(attempt)
+        db.commit()
+        email = security.normalize_email(raw_email)
+        if email == settings.ADMIN_EMAIL:
+            ok = security.verify_password(password, settings.ADMIN_PASSWORD_HASH)
+        else:
+            security.verify_password(password, security.dummy_password_hash())
+            ok = False
+    finally:
+        _ADMIN_HASHING.release()
 
-    email = security.normalize_email(raw_email)
-    if email == settings.ADMIN_EMAIL:
-        ok = security.verify_password(password, settings.ADMIN_PASSWORD_HASH)
-    else:
-        security.verify_password(password, security.dummy_password_hash())
-        ok = False
-
-    db.add(AuthLoginAttempt(client_ip=client_ip, success=ok))
     if not ok:
         if overall + 1 == settings.ADMIN_MAX_FAILURES_GLOBAL:  # once, on crossing it
             audit(
@@ -387,6 +403,8 @@ def admin_login(
         return None, "invalid"
 
     assert email is not None
+    attempt.success = True
+    db.add(attempt)
     user = _user_for_email(db, email)
     if user is None:
         user = AuthUser()

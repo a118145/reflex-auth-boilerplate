@@ -86,7 +86,9 @@ Four layers, each with one job:
    address, and a cap on requests of any outcome — a public form that
    writes an audit row per request is otherwise an unbounded write. Failures
    anyone can repeat (a made-up token, a retry while locked out) are audited
-   once per client address and window.
+   once per client address and window. An attempt that costs the server (a
+   memory-hard hash) is counted before the work, so attempts in flight count
+   against the limit, and only a few run at once.
 3. **Nobody can lock another person out.** A limit that counts across all
    clients must never deny service to a client that has not misbehaved
    itself: requesting a new link does not invalidate earlier ones; a global
@@ -240,7 +242,8 @@ Ask these of any change to a multi-user app:
 - Does a new table hold a person? Is the column declared as ownership or
   grant, and do merge and delete handle it? (6.2)
 - Does a new public form write to the database? What bounds it, per account
-  and per client address (an IPv6 /64)? (2.2, 2.4)
+  and per client address (an IPv6 /64), and is an attempt counted before the
+  expensive work? (2.2, 2.4)
 - Can one user's action deny service to another? (2.3)
 - Does every input that names a mail recipient go through the one strict
   address check, again where the mail is built? (2.1)

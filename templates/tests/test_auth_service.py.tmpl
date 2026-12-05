@@ -306,6 +306,45 @@ def test_rotating_ipv6_within_a_64_counts_as_one_client(
     assert [e.client_ip for e in flood] == ["2001:db8:0:1::5"]
 
 
+def test_admin_attempt_counts_before_the_hash(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    verify = security.verify_password
+    seen: list[list[bool]] = []
+
+    def spy(password: str, encoded: str) -> bool:
+        # Another session: the attempt is committed, as a failure, already.
+        with Session(db.get_bind()) as other:
+            seen.append([a.success for a in other.exec(select(AuthLoginAttempt)).all()])
+        return verify(password, encoded)
+
+    monkeypatch.setattr(security, "verify_password", spy)
+    assert _admin_outcome(db, "nope", IP) == "invalid"
+    assert _admin_outcome(db, ADMIN_PASSWORD, IP) == "ok"
+    assert seen == [[False], [False, False]]
+    assert [a.success for a in db.exec(select(AuthLoginAttempt)).all()] == [False, True]
+
+
+def test_admin_login_is_locked_while_both_hash_slots_are_busy(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    verify = security.verify_password
+    calls: list[str] = []
+
+    def spy(password: str, encoded: str) -> bool:
+        calls.append(password)
+        return verify(password, encoded)
+
+    monkeypatch.setattr(security, "verify_password", spy)
+    for _ in range(2):
+        assert service._ADMIN_HASHING.acquire(blocking=False)
+    try:
+        assert _admin_outcome(db, ADMIN_PASSWORD, IP) == "locked"
+    finally:
+        for _ in range(2):
+            service._ADMIN_HASHING.release()
+    assert calls == [] and db.exec(select(AuthLoginAttempt)).all() == []
+    assert _admin_outcome(db, ADMIN_PASSWORD, IP) == "ok"
+
+
 def test_admin_login_disabled_without_configuration(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
