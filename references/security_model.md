@@ -222,6 +222,10 @@ both a missing row and someone else's.
 - The link form is public and every request writes an audit row. Past
   `AUTH_LINK_REQUESTS_PER_IP` a request is dropped before any work, with one
   `auth.link_flood` audit row per window — a bounded anonymous write.
+- Likewise a made-up or spent link token (`auth.login_failed`,
+  `link_invalid`) is audited once per IP and link window, and a locked-out
+  admin login (`auth.admin_locked`) once per IP and lockout window, however
+  often the client retries.
 - "Per IP" counts an IPv4 address, or an IPv6 /64 (`security.rate_key`):
   one subscriber holds a whole /64 and could rotate through it. Rows keep
   the full address; only counting groups them.

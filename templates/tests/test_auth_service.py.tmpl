@@ -193,6 +193,29 @@ def test_rate_limit_counts_over_its_own_window_not_the_link_lifetime(db: Session
     assert request() == "sent"
 
 
+def test_bogus_tokens_and_locked_logins_audit_once_per_window(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ADMIN_MAX_FAILURES_PER_IP", 1)
+
+    def count(event: str) -> int:
+        return len(db.exec(select(AuthAuditEvent).where(AuthAuditEvent.event == event)).all())
+
+    for n in range(500):
+        assert service.redeem_link(db, f"bogus-{n}", client_ip=IP, user_agent="") is None
+    assert _admin_outcome(db, "nope", IP) == "invalid"
+    for _ in range(500):
+        assert _admin_outcome(db, ADMIN_PASSWORD, IP) == "locked"
+    assert count("auth.login_failed") == 2  # one link_invalid, one admin_password
+    assert count("auth.admin_locked") == 1
+    # Another client is noted on its own; after the window, the first again.
+    service.redeem_link(db, "bogus", client_ip="198.51.100.3", user_agent="")
+    db.exec(update(AuthAuditEvent).values(created_at=now() - settings.LINK_RATE_WINDOW * 2))
+    db.commit()
+    service.redeem_link(db, "bogus", client_ip=IP, user_agent="")
+    assert count("auth.login_failed") == 4
+
+
 def test_link_issued_before_domain_was_removed_is_refused(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -84,7 +84,9 @@ Four layers, each with one job:
    the last "@" sends a sign-in link outside the allowed domains.
 2. **Rate limits on every public write**, per account *and* per client
    address, and a cap on requests of any outcome — a public form that
-   writes an audit row per request is otherwise an unbounded write.
+   writes an audit row per request is otherwise an unbounded write. Failures
+   anyone can repeat (a made-up token, a retry while locked out) are audited
+   once per client address and window.
 3. **Nobody can lock another person out.** A limit that counts across all
    clients must never deny service to a client that has not misbehaved
    itself: requesting a new link does not invalidate earlier ones; a global
