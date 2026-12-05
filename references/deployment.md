@@ -25,6 +25,9 @@ and uploads can be checked against the session cookie. Anything else —
 plain `http://` on a public host, or two different origins — stops the app
 at start (`auth/settings.py:public_url_problem`; loopback hosts are exempt
 for health checks). Run `reflex db migrate` on start (before `reflex run`).
+On split origins (development) the upload check is off, and the backend
+logs `auth.upload_gate_off` at startup: uploads and detached events are then
+authorised by the Reflex client token alone, which is not a secret.
 
 If the page is served from yet another origin (a tunnel), list every allowed
 origin in `REFLEX_CORS_ALLOWED_ORIGINS`.
@@ -43,7 +46,9 @@ One site for the whole app — frontend, backend, `/_auth`, `/_upload` and
 - **`X-Forwarded-For`**, and the proxy's address *as the container sees it*
   in `AUTH_TRUSTED_PROXIES` — for a proxy on the same host that is the
   compose network's gateway, not `127.0.0.1`. Without it every sign-in
-  counts against the proxy's IP. The admin's session and audit pages show
+  counts against the proxy's IP; the backend logs
+  `auth.untrusted_forwarded_for` (with the proxy's address) once when an
+  unlisted peer sends the header. The admin's session and audit pages show
   the client IP to check it.
 - **Keep query strings out of the access log** for `/_event` and
   `/_auth/link` (nginx: a `log_format` with `$uri` instead of `$request` for

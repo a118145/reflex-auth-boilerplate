@@ -187,7 +187,10 @@ live one layer down.
    the framework sends to the client is treated as public.
 2. **A bad configuration value stops the app at start** rather than quietly
    weakening it: an unparsable limit, plain HTTP in production, split
-   origins, a development mail transport in production.
+   origins, a development mail transport in production. A protection that
+   stands aside in a setting that is allowed says so in the log: the upload
+   gate on split origins at startup, an unlisted proxy's `X-Forwarded-For`
+   on first sight.
 3. **Security events are audited** in the database (who, what, when, from
    where) and as structured log events. Addresses that belong to no account
    are stored only as a digest. Refusals are logged: one nobody expected is
@@ -216,6 +219,7 @@ Ask these of any change to a multi-user app:
   about the caller? (1.3)
 - Does any new value in client state, a URL, a log or an error message
   derive from a secret? (1.1, 7.1)
+- Does a protection that can switch itself off say so at startup? (7.2)
 - Is a new page or handler public? Is that in the pinned list? (3.1)
 - After a framework upgrade: is every way a page opens, and every way a
   handler is reached, still behind the gate? (1.3, 3.6)

@@ -94,3 +94,15 @@ def test_gate_stands_aside_on_split_origins(
     monkeypatch.setattr(upload_gate, "ENFORCED", False)
     assert client.post(upload_gate.UPLOAD_PATH, headers=HEADERS).status_code == 200
     assert upload_gate.granted("anyone", "")
+
+
+@pytest.mark.parametrize("enforced", [True, False])
+def test_split_origins_warn_once_at_startup(
+    enforced: bool, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(upload_gate, "ENFORCED", enforced)
+    monkeypatch.setattr(upload_gate, "_warned", False)
+    upload_gate.warn_if_unenforced()
+    upload_gate.warn_if_unenforced()
+    warnings = [r for r in caplog.records if "auth.upload_gate_off" in r.getMessage()]
+    assert [r.levelname for r in warnings] == ([] if enforced else ["WARNING"])

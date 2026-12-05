@@ -40,8 +40,8 @@ from ..navigation import routes
 from . import security, service, settings
 from .cookie import COOKIE_NAME, clear_session_cookie, set_session_cookie
 from .origin import from_this_app, origin_of
-from .state import ENDPOINT_PREFIX, frontend_url
-from .upload_gate import UploadGate
+from .state import ENDPOINT_PREFIX, frontend_url, request_ip
+from .upload_gate import UploadGate, warn_if_unenforced
 
 # ``form-action`` also governs where a form's POST may redirect to, so it
 # must name the frontend origin: in development that is :3000, not 'self'.
@@ -62,7 +62,7 @@ _SECURITY_HEADERS = {
 
 def _client_ip(request: Request) -> str:
     peer = request.client.host if request.client else ""
-    return security.client_ip(peer, request.headers.get("x-forwarded-for"))
+    return request_ip(peer, request.headers.get("x-forwarded-for"))
 
 
 def _redirect(path: str) -> RedirectResponse:
@@ -176,6 +176,7 @@ def auth_api() -> Starlette:
     """The ``api_transformer`` for ``rx.App``. Reflex mounts itself below it,
     so these routes take precedence and everything else falls through —
     past ``UploadGate``, which checks ``POST /_upload`` on the way."""
+    warn_if_unenforced()
     return Starlette(
         middleware=[Middleware(UploadGate)],
         routes=[
