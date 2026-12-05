@@ -50,7 +50,9 @@ Four layers, each with one job:
 4. **Sessions are revocable and re-checked.** The identity cached for a
    connection is re-read from the database on every navigation and at least
    every N seconds (60), so ending a session or blocking an account takes
-   effect within that bound. Expiry is enforced by the server.
+   effect within that bound. Expiry is enforced by the server. The re-check
+   is a database read in front of every event: like every query, it runs
+   off the event loop (a worker thread), which serves all clients at once.
 5. **A change of identity resets state.** When the signed-in user behind a
    connection changes (sign-out, another account), everything held for the
    previous one is discarded before anything else runs.
@@ -226,6 +228,8 @@ Ask these of any change to a multi-user app:
 - Does a new public form write to the database? What bounds it? (2.2)
 - Can one user's action deny service to another? (2.3)
 - Is a new absolute URL built from configuration only? (1.6)
+- Does new gate or async-handler code do blocking I/O on the event loop?
+  (1.4, 4.4)
 
 ## Where each rule lives in a generated app
 
