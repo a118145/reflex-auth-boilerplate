@@ -242,6 +242,11 @@ sessions and groups; there is **no admin bypass** on other people's data in
 `service/`. `ADMIN_PASSWORD_HASH` is scrypt
 (N=2^17, r=8, p=1) in a `:`-separated format — `$` would be mangled by
 docker compose / `.env` interpolation.
+Each password check (128 MiB of scrypt) is committed as a failed
+`AuthLoginAttempt` before it runs, so concurrent guesses count against the
+limit; a correct password flips it. At most two checks run at once
+(`_ADMIN_HASHING`); a login arriving while both are busy is answered as
+locked, without hashing.
 
 ## People: merge, delete, groups
 
