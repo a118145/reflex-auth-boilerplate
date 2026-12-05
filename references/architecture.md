@@ -77,7 +77,9 @@ Four layers, each with one job:
    address, and a cap on requests of any outcome — a public form that
    writes an audit row per request is otherwise an unbounded write. Failures
    anyone can repeat (a made-up token, a retry while locked out) are audited
-   once per client address and window.
+   once per client address and window. An attempt that costs the server (a
+   memory-hard hash) is counted before the work, so attempts in flight count
+   against the limit, and only a few run at once.
 3. **Nobody can lock another person out.** A limit that counts across all
    clients must never deny service to a client that has not misbehaved
    itself: requesting a new link does not invalidate earlier ones; a global
@@ -92,10 +94,6 @@ Four layers, each with one job:
    memory-hard hash from the environment, at an unlinked route); the same
    person signing in the ordinary way gets an ordinary session. Privilege is
    never derived from an e-mail address or a client-supplied flag.
-6. **An attempt counts before the expensive work.** A check that costs the
-   server (a memory-hard password hash) records the attempt as a failure
-   first, so attempts in flight already count against the limit, and only a
-   few such checks run at once; one past that is refused without the work.
 
 ## 3. Authorization: declared, default-deny
 
@@ -236,7 +234,7 @@ Ask these of any change to a multi-user app:
   grant, and do merge and delete handle it? (6.2)
 - Does a new public form write to the database? What bounds it, per account
   and per client address (an IPv6 /64), and is an attempt counted before the
-  expensive work? (2.2, 2.4, 2.6)
+  expensive work? (2.2, 2.4)
 - Can one user's action deny service to another? (2.3)
 - Is a new absolute URL built from configuration only? (1.6)
 
