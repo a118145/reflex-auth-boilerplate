@@ -5,7 +5,7 @@ Everything else hands a function to ``call`` (from an event handler) or
 gets the session as its first argument and is, with two exceptions, a use
 case from the ``service`` package that takes the acting user's id and checks what
 that user may do. The exceptions are the auth package's own tables
-(``auth/service.py``, ``auth/directory.py``).
+(``auth/service/``, ``auth/directory.py``).
 
 ``tests/test_architecture.py`` keeps it that way.
 """
