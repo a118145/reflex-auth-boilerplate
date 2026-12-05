@@ -393,7 +393,7 @@ def test_admin_counts(db: Session) -> None:
     db.add(AuthAuditEvent(event="old", created_at=now() - timedelta(days=8)))
     db.commit()
     week = db.exec(select(AuthAuditEvent).where(col(AuthAuditEvent.event) != "old")).all()
-    assert service.admin_counts(db) == service.AdminCounts(3, 2, len(week))
+    assert service.admin_counts(db, actor_user_id=admin_id) == service.AdminCounts(3, 2, len(week))
 
 
 # --- block
@@ -486,7 +486,11 @@ def test_delete_refusals(db: Session, which: str) -> None:
     b = user_id(db, sign_in(db, "b@company.com"))
     if which == "blocked":
         service.set_blocked(db, b, True, actor_user_id=admin_id)
-    cases = {"self": (a, b, a), "same": (a, a, admin_id), "missing": (a, 999, admin_id)}
+    cases = {
+        "self": (admin_id, b, admin_id),
+        "same": (a, a, admin_id),
+        "missing": (a, 999, admin_id),
+    }
     cases |= {"admin": (a, admin_id, admin_id), "blocked": (a, b, admin_id)}
     source, target, actor = cases[which]
     with pytest.raises(service.AdminActionError):
@@ -498,11 +502,42 @@ def test_delete_refusals(db: Session, which: str) -> None:
 
 
 def test_audit_never_stores_an_address_in_clear(db: Session) -> None:
+    admin_id = user_id(db, admin_sign_in(db))
     sign_in(db, "anna@company.com")
     service.request_link(db, "eve@evil.test", client_ip=IP, redirect_to="/")
     for row in db.exec(select(AuthAuditEvent)).all():
         assert "@" not in row.email_hash + row.detail
-    assert any(r.event == "auth.login" for r in service.list_audit(db))
+    assert any(r.event == "auth.login" for r in service.list_audit(db, actor_user_id=admin_id))
+
+
+# --- the service checks the actor itself
+
+
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        ("revoke_session", (1,)),
+        ("set_blocked", (1, True)),
+        ("merge_users", (1, 2)),
+        ("delete_user", (1, 2)),
+        ("list_users", ()),
+        ("list_sessions", ()),
+        ("list_audit", ()),
+        ("admin_counts", ()),
+    ],
+)
+def test_admin_functions_refuse_a_non_admin_actor(
+    db: Session, name: str, args: tuple[object, ...]
+) -> None:
+    anna = user_id(db, sign_in(db, "anna@company.com"))
+    with pytest.raises(service.NotAdmin):  # no admin account yet: nobody is admin
+        getattr(service, name)(db, *args, actor_user_id=anna)
+    admin_sign_in(db)
+    audit_before = len(db.exec(select(AuthAuditEvent)).all())
+    with pytest.raises(service.NotAdmin):
+        getattr(service, name)(db, *args, actor_user_id=anna)
+    assert len(db.exec(select(AuthAuditEvent)).all()) == audit_before
+    assert db.get(AuthUser, anna) is not None
 
 
 # --- housekeeping

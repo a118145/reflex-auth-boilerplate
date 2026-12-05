@@ -134,7 +134,8 @@ live one layer down.
 
 1. **Every use case takes the acting user's id** as an explicit argument and
    checks what that user may see or do. The id comes from the identity the
-   gate established — never from a request parameter.
+   gate established — never from a request parameter. Admin use cases are
+   no exception: each checks that its actor is the administrator itself.
 2. **Reads are checked like writes.** "What a screen shows" is one function
    that takes the viewer and returns only what the viewer may see. A list is
    always a query filtered by a visibility predicate, never a bare
@@ -173,7 +174,8 @@ live one layer down.
 4. **Only the owner sees who else has access.** Group names are visible to
    share with; group members are visible only to whoever manages groups.
 5. **No administrator bypass by default.** The administrator manages
-   accounts, sessions and groups — not other people's data. If the app needs
+   accounts, sessions and groups — not other people's data — through use
+   cases that check the actor like any other (4.1). If the app needs
    support access, make it an explicit, audited rule, not a side effect.
 
 ## 6. People change
@@ -237,6 +239,8 @@ Ask these of any change to a multi-user app:
   handler is reached, still behind the gate? (1.3, 3.6)
 - Does a new handler carry the named check for what it changes, and does the
   use case it calls check again with the actor's id? (3.2, 4.1)
+- Does an admin use case check its actor itself, not only its handler's
+  admin check? (4.1, 5.5)
 - Does a new read go through a function that takes the viewer? (4.2)
 - Does a new error distinguish "missing" from "not yours"? (4.3)
 - Does a new table hold a person? Is the column declared as ownership or
