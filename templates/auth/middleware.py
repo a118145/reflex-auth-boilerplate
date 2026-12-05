@@ -40,9 +40,9 @@ from reflex.state import OnLoadInternalState, State, StateUpdate
 from reflex_base.event.context import EventContext
 from starlette.concurrency import run_in_threadpool
 
-from ..components.toast import notify_error
 from ..navigation import routes
 from ..utils.logging import get_logger
+from ..utils.toast import notify_error
 from . import security, service, settings, upload_gate
 from .context import AuthContext
 from .cookie import COOKIE_NAME

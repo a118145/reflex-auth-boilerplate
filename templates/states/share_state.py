@@ -31,9 +31,9 @@ from .. import service
 from ..service import sharing
 from ..service.sharing import Shareable
 from ..auth.policy import share_owner_event
-from ..components.toast import notify_error, notify_success
 from ..utils.casting import as_id
 from ..utils.logging import get_logger
+from ..utils.toast import notify_error, notify_success
 from .handlers import call, toast_errors
 from .people import actor_id, emails_for, user_by_email
 
