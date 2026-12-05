@@ -15,15 +15,13 @@ callers write ``from ..auth import service`` and ``service.request_link(...)``.
 from __future__ import annotations
 
 import dataclasses
-import threading
 from datetime import datetime, timedelta
-from typing import Literal
 
 from sqlalchemy import ColumnElement, delete, func, or_, update
 from sqlmodel import Session, col, select
 
 from ...utils.logging import get_logger
-from .. import merge_hooks, security, settings
+from .. import merge_hooks, settings
 from ..models import (
     AuthAuditEvent,
     AuthLinkToken,
@@ -37,20 +35,27 @@ from ..models import (
 from .accounts import (
     NotAdmin,
     _is_admin_account,
-    _is_admin_address,
     _require_admin,
-    _user_for_email,
     admin_user_id,
 )
+from .admin_password import (
+    AdminOutcome,
+    admin_login,
+)
 from .audit_log import (
-    _audited,
-    _from_ip,
     audit,
+)
+from .links import (
+    LINK_FLOOD,
+    LINK_REQUESTED,
+    LinkOutcome,
+    peek_link,
+    redeem_link,
+    request_link,
 )
 from .sessions import (
     ADMIN_CREDENTIAL,
     Identity,
-    _create_session,
     _revoke_where,
     check_admin_credential,
     logout,
@@ -62,251 +67,6 @@ log = get_logger(__name__)
 
 class AdminActionError(Exception):
     """An admin action that is refused; the message is shown to the admin."""
-
-
-# --------------------------------------------------------------------------
-# Magic links
-
-LinkOutcome = Literal[
-    "sent",
-    "invalid_address",
-    "domain_not_allowed",
-    "admin_address",
-    "blocked",
-    "rate_limited",
-    "ip_flooding",
-]
-
-LINK_REQUESTED = "auth.link_requested"
-LINK_FLOOD = "auth.link_flood"
-
-
-def request_link(
-    db: Session, raw_email: str, *, client_ip: str, redirect_to: str
-) -> tuple[str | None, LinkOutcome]:
-    """Issue a single-use link token, or say (for the audit log) why not.
-
-    Returns the plaintext token only when one was issued; it is never stored.
-    """
-    if _audited(db, LINK_REQUESTED, client_ip) >= settings.LINK_REQUESTS_PER_IP:
-        # The form is public and every request below writes an audit row, so
-        # one client could grow that table without end. Past the limit a
-        # request is dropped before any other work, and noted once per window.
-        if not _audited(db, LINK_FLOOD, client_ip):
-            audit(db, LINK_FLOOD, client_ip=client_ip)
-            db.commit()
-        return None, "ip_flooding"
-
-    email = security.normalize_email(raw_email)
-    user = _user_for_email(db, email) if email else None
-    outcome: LinkOutcome
-    token: str | None = None
-    if email is None:
-        outcome = "invalid_address"
-    elif not security.domain_allowed(email):
-        outcome = "domain_not_allowed"
-    elif _is_admin_address(db, email, user):
-        outcome = "admin_address"
-    elif user is not None and user.blocked_at is not None:
-        outcome = "blocked"
-    elif _recent_links(db, email=email) >= settings.LINK_RATE_LIMIT or (
-        _recent_links(db, client_ip=client_ip) >= settings.LINK_RATE_LIMIT_PER_IP
-    ):
-        outcome = "rate_limited"
-    else:
-        # Earlier links stay valid. Expiring them here would let anyone who
-        # knows an address keep its owner from ever signing in, by requesting
-        # link after link. How many can be live is bounded by the rate limit.
-        token = security.new_token()
-        db.add(
-            AuthLinkToken(
-                email=email,
-                token_hash=security.token_hash(token),
-                redirect_to=redirect_to,
-                client_ip=client_ip,
-                expires_at=now() + settings.LINK_EXPIRATION,
-            )
-        )
-        outcome = "sent"
-
-    audit(
-        db,
-        LINK_REQUESTED,
-        subject_user_id=user.id if user else None,
-        email=email or raw_email,
-        client_ip=client_ip,
-        detail=outcome,
-    )
-    db.commit()
-    return token, outcome
-
-
-def _recent_links(db: Session, *, email: str | None = None, client_ip: str | None = None) -> int:
-    since = now() - settings.LINK_RATE_WINDOW
-    if client_ip is not None:
-        return _from_ip(
-            db, col(AuthLinkToken.client_ip), client_ip, col(AuthLinkToken.created_at) >= since
-        )
-    query = (
-        select(func.count())
-        .select_from(AuthLinkToken)
-        .where(col(AuthLinkToken.created_at) >= since, col(AuthLinkToken.email) == email)
-    )
-    return int(db.exec(query).one())
-
-
-def peek_link(db: Session, token: str) -> bool:
-    """Whether a link is still redeemable. Read-only: mail scanners that
-    prefetch the link must not be able to use it up."""
-    row = db.exec(
-        select(AuthLinkToken).where(AuthLinkToken.token_hash == security.token_hash(token))
-    ).first()
-    return row is not None and row.used_at is None and utc(row.expires_at) > now()
-
-
-def redeem_link(
-    db: Session, token: str, *, client_ip: str, user_agent: str
-) -> tuple[str, str] | None:
-    """Spend a link token. Returns ``(session_token, redirect_to)`` or ``None``.
-
-    The account is created here, on first successful sign-in — requesting a
-    link never creates one. Domain, admin and block checks are repeated
-    because they may have changed since the link was sent.
-    """
-    row = db.exec(
-        select(AuthLinkToken).where(AuthLinkToken.token_hash == security.token_hash(token))
-    ).first()
-    if row is None or row.used_at is not None or utc(row.expires_at) <= now():
-        # Anyone can post made-up tokens: noted once per IP and window, like
-        # LINK_FLOOD, so they cannot grow the audit table without end.
-        if not _audited(db, "auth.login_failed", client_ip, detail="link_invalid"):
-            audit(db, "auth.login_failed", client_ip=client_ip, detail="link_invalid")
-            db.commit()
-        return None
-
-    # Atomic single use: two concurrent requests cannot both win this update.
-    spent = db.exec(
-        update(AuthLinkToken)
-        .where(col(AuthLinkToken.id) == row.id, col(AuthLinkToken.used_at).is_(None))
-        .values(used_at=now())
-    )
-    if spent.rowcount != 1:
-        db.rollback()
-        return None
-
-    email = row.email
-    user = _user_for_email(db, email)
-    refused: str | None = None
-    if not security.domain_allowed(email):
-        refused = "domain_not_allowed"
-    elif _is_admin_address(db, email, user):
-        refused = "admin_address"
-    elif user is not None and user.blocked_at is not None:
-        refused = "blocked"
-    if refused:
-        audit(db, "auth.login_failed", email=email, client_ip=client_ip, detail=refused)
-        db.commit()
-        return None
-
-    if user is None:
-        user = AuthUser()
-        db.add(user)
-        db.flush()
-        assert user.id is not None
-        db.add(AuthUserEmail(user_id=user.id, email=email))
-        audit(db, "auth.account_created", subject_user_id=user.id, email=email, client_ip=client_ip)
-
-    session_token = _create_session(
-        db, user, email, is_admin=False, client_ip=client_ip, user_agent=user_agent
-    )
-    audit(db, "auth.login", subject_user_id=user.id, client_ip=client_ip, detail="magic_link")
-    db.commit()
-    return session_token, row.redirect_to
-
-
-# --------------------------------------------------------------------------
-# Admin password login
-
-AdminOutcome = Literal["ok", "invalid", "locked", "disabled"]
-
-# Each password check is a 128 MiB scrypt. At most two run at once; a login
-# arriving while both are busy is answered as locked, without hashing.
-_ADMIN_HASHING = threading.BoundedSemaphore(2)
-
-
-def _admin_locked(db: Session, client_ip: str, detail: str) -> tuple[None, AdminOutcome]:
-    # Noted once per IP and lockout window, however often it retries.
-    if not _audited(db, "auth.admin_locked", client_ip, window=settings.ADMIN_LOCKOUT):
-        audit(db, "auth.admin_locked", client_ip=client_ip, detail=detail)
-        db.commit()
-    return None, "locked"
-
-
-def admin_login(
-    db: Session, raw_email: str, password: str, *, client_ip: str, user_agent: str
-) -> tuple[str | None, AdminOutcome]:
-    if settings.ADMIN_EMAIL is None or settings.ADMIN_PASSWORD_HASH is None:
-        return None, "disabled"
-
-    # Failures are limited per client IP. The count over all IPs never locks
-    # anyone out by itself — twenty wrong guesses from anywhere would then
-    # lock the admin out, for free and as often as wanted. Reaching it means
-    # someone is guessing from many addresses: every IP is then allowed a
-    # single failure per window. With scrypt and a long password, one guess
-    # per address per window gets nowhere.
-    failed = [
-        col(AuthLoginAttempt.created_at) >= now() - settings.ADMIN_LOCKOUT,
-        col(AuthLoginAttempt.success).is_(False),
-    ]
-    per_ip = _from_ip(db, col(AuthLoginAttempt.client_ip), client_ip, *failed)
-    overall = int(db.exec(select(func.count()).select_from(AuthLoginAttempt).where(*failed)).one())
-    under_attack = overall >= settings.ADMIN_MAX_FAILURES_GLOBAL
-    if per_ip >= (1 if under_attack else settings.ADMIN_MAX_FAILURES_PER_IP):
-        return _admin_locked(db, client_ip, f"ip={per_ip} global={overall}")
-    if not _ADMIN_HASHING.acquire(blocking=False):
-        return _admin_locked(db, client_ip, "busy")
-    try:
-        # Counted as a failure before the hash is paid for, so attempts in
-        # flight already count against the limit; a correct password flips it.
-        attempt = AuthLoginAttempt(client_ip=client_ip, success=False)
-        db.add(attempt)
-        db.commit()
-        email = security.normalize_email(raw_email)
-        if email == settings.ADMIN_EMAIL:
-            ok = security.verify_password(password, settings.ADMIN_PASSWORD_HASH)
-        else:
-            security.verify_password(password, security.dummy_password_hash())
-            ok = False
-    finally:
-        _ADMIN_HASHING.release()
-
-    if not ok:
-        if overall + 1 == settings.ADMIN_MAX_FAILURES_GLOBAL:  # once, on crossing it
-            audit(
-                db, "auth.admin_under_attack", client_ip=client_ip, detail=f"global={overall + 1}"
-            )
-        audit(
-            db, "auth.login_failed", email=raw_email, client_ip=client_ip, detail="admin_password"
-        )
-        db.commit()
-        return None, "invalid"
-
-    assert email is not None
-    attempt.success = True
-    db.add(attempt)
-    user = _user_for_email(db, email)
-    if user is None:
-        user = AuthUser()
-        db.add(user)
-        db.flush()
-        assert user.id is not None
-        db.add(AuthUserEmail(user_id=user.id, email=email))
-    token = _create_session(
-        db, user, email, is_admin=True, client_ip=client_ip, user_agent=user_agent
-    )
-    audit(db, "auth.login", subject_user_id=user.id, client_ip=client_ip, detail="admin_password")
-    db.commit()
-    return token, "ok"
 
 
 # --------------------------------------------------------------------------
