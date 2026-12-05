@@ -5,6 +5,7 @@ service tests cover what it returns.
 """
 
 import asyncio
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -205,3 +206,35 @@ def test_states_reset_when_the_user_changes() -> None:
     _run(root, _event(PAGE_LOAD, route=routes.LOGIN_ROUTE, path="/login"))
     assert asyncio.run(root.get_state(AdminState)).merge_target_id == ""
     assert not asyncio.run(root.get_state(AuthState)).is_authenticated
+
+
+def test_session_lookup_does_not_block_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A slow database read must leave the loop free for other clients."""
+
+    def slow_lookup(token_hash: str) -> Identity | None:
+        time.sleep(0.3)
+        return USER
+
+    monkeypatch.setattr(middleware, "lookup_session", slow_lookup)
+    root = _new_root()
+    event = _event(PAGE_LOAD, route=routes.HOME_ROUTE, path="/", token="user-token")
+    root.router_data = event.router_data
+    root.router = RouterData.from_router_data(event.router_data)
+    gate = app_module.app._middlewares[0]
+    ticks = 0
+
+    async def other_client() -> None:
+        nonlocal ticks
+        while True:
+            await asyncio.sleep(0.01)
+            ticks += 1
+
+    async def both() -> StateUpdate | None:
+        ticker = asyncio.create_task(other_client())
+        try:
+            return await gate.preprocess(app_module.app, root, event)
+        finally:
+            ticker.cancel()
+
+    assert asyncio.run(both()) is None
+    assert ticks >= 5

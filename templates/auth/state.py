@@ -18,6 +18,7 @@ from typing import Any
 
 import reflex as rx
 from reflex.config import get_config
+from starlette.concurrency import run_in_threadpool
 
 from ..navigation import routes
 from ..utils.logging import get_logger
@@ -109,7 +110,7 @@ class AuthState(rx.State):
         return None
 
     @auth_event(auth=False)
-    def request_link(self, form_data: dict[str, Any]) -> None:
+    async def request_link(self, form_data: dict[str, Any]) -> None:
         raw_email = str(form_data.get("email", ""))
         if security.normalize_email(raw_email) is None:
             self.form_error = "Enter a valid e-mail address."
@@ -117,10 +118,17 @@ class AuthState(rx.State):
         redirect_to = security.safe_redirect_path(
             str(form_data.get("redirect_to") or ""), routes.HOME_ROUTE
         )
-        with rx.session() as db:
-            token, _outcome = service.request_link(
-                db, raw_email, client_ip=self._client_ip(), redirect_to=redirect_to
-            )
+        client_ip = self._client_ip()
+
+        def issue() -> str | None:
+            with rx.session() as db:
+                token, _outcome = service.request_link(
+                    db, raw_email, client_ip=client_ip, redirect_to=redirect_to
+                )
+            return token
+
+        # Queries and commits: off the event loop, which serves every client.
+        token = await run_in_threadpool(issue)
         if token is not None:
             email = security.normalize_email(raw_email) or raw_email
             link = backend_url(f"/link?t={token}")

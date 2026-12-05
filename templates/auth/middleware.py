@@ -38,6 +38,7 @@ from reflex.istate.data import RouterData
 from reflex.middleware.middleware import Middleware
 from reflex.state import OnLoadInternalState, State, StateUpdate
 from reflex_base.event.context import EventContext
+from starlette.concurrency import run_in_threadpool
 
 from ..components.toast import notify_error
 from ..navigation import routes
@@ -213,7 +214,8 @@ class AuthMiddleware(Middleware):
         fresh = time.time() - auth._checked_at < settings.SESSION_RECHECK.total_seconds()
         if token_hash == auth._token_hash and fresh and not force:
             return
-        identity = lookup_session(token_hash) if token_hash else None
+        # A database read: off the event loop, which serves every client.
+        identity = await run_in_threadpool(lookup_session, token_hash) if token_hash else None
         previous_user = auth._user_id
         auth._apply(token_hash, identity, time.time())
         if previous_user is not None and previous_user != (identity.user_id if identity else None):
