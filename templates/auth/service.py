@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import ColumnElement, delete, func, or_, update
+from sqlalchemy.orm import Mapped
 from sqlmodel import Session, col, select
 
 from ..utils.logging import get_logger
@@ -220,31 +221,39 @@ def request_link(
     return token, outcome
 
 
+def _from_ip(db: Session, column: Mapped[str], client_ip: str, *where: ColumnElement[bool]) -> int:
+    """How many rows matching ``where`` came from ``client_ip``'s rate bucket
+    (``security.rate_key``): the address itself, or for IPv6 its whole /64.
+    Rows keep the full address; only counting groups them."""
+    key = security.rate_key(client_ip)
+    query = select(column, func.count()).where(*where).group_by(column)
+    if key == client_ip:
+        query = query.where(column == client_ip)
+    return sum(n for ip, n in db.exec(query).all() if security.rate_key(ip) == key)
+
+
 def _audited(db: Session, event: str, client_ip: str) -> int:
-    """How often ``event`` was audited for this IP in the rate window."""
-    query = (
-        select(func.count())
-        .select_from(AuthAuditEvent)
-        .where(
-            col(AuthAuditEvent.event) == event,
-            col(AuthAuditEvent.client_ip) == client_ip,
-            col(AuthAuditEvent.created_at) >= now() - settings.LINK_RATE_WINDOW,
-        )
+    """How often ``event`` was audited for this IP bucket in the rate window."""
+    return _from_ip(
+        db,
+        col(AuthAuditEvent.client_ip),
+        client_ip,
+        col(AuthAuditEvent.event) == event,
+        col(AuthAuditEvent.created_at) >= now() - settings.LINK_RATE_WINDOW,
     )
-    return int(db.exec(query).one())
 
 
 def _recent_links(db: Session, *, email: str | None = None, client_ip: str | None = None) -> int:
     since = now() - settings.LINK_RATE_WINDOW
+    if client_ip is not None:
+        return _from_ip(
+            db, col(AuthLinkToken.client_ip), client_ip, col(AuthLinkToken.created_at) >= since
+        )
     query = (
         select(func.count())
         .select_from(AuthLinkToken)
-        .where(col(AuthLinkToken.created_at) >= since)
+        .where(col(AuthLinkToken.created_at) >= since, col(AuthLinkToken.email) == email)
     )
-    if email is not None:
-        query = query.where(col(AuthLinkToken.email) == email)
-    if client_ip is not None:
-        query = query.where(col(AuthLinkToken.client_ip) == client_ip)
     return int(db.exec(query).one())
 
 
@@ -332,14 +341,12 @@ def admin_login(
     # someone is guessing from many addresses: every IP is then allowed a
     # single failure per window. With scrypt and a long password, one guess
     # per address per window gets nowhere.
-    since = now() - settings.ADMIN_LOCKOUT
-    failures = (
-        select(func.count())
-        .select_from(AuthLoginAttempt)
-        .where(col(AuthLoginAttempt.created_at) >= since, col(AuthLoginAttempt.success).is_(False))
-    )
-    per_ip = int(db.exec(failures.where(col(AuthLoginAttempt.client_ip) == client_ip)).one())
-    overall = int(db.exec(failures).one())
+    failed = [
+        col(AuthLoginAttempt.created_at) >= now() - settings.ADMIN_LOCKOUT,
+        col(AuthLoginAttempt.success).is_(False),
+    ]
+    per_ip = _from_ip(db, col(AuthLoginAttempt.client_ip), client_ip, *failed)
+    overall = int(db.exec(select(func.count()).select_from(AuthLoginAttempt).where(*failed)).one())
     under_attack = overall >= settings.ADMIN_MAX_FAILURES_GLOBAL
     if per_ip >= (1 if under_attack else settings.ADMIN_MAX_FAILURES_PER_IP):
         audit(db, "auth.admin_locked", client_ip=client_ip, detail=f"ip={per_ip} global={overall}")

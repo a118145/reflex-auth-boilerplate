@@ -171,3 +171,19 @@ def test_backend_answers_only_its_own_origins() -> None:
     origins = list(get_config().cors_allowed_origins)
     assert origins and "*" not in origins
     assert all(o.startswith(("http://", "https://")) and o.count("/") == 2 for o in origins)
+
+
+@pytest.mark.parametrize(
+    ("ip", "key"),
+    [
+        ("192.0.2.10", "192.0.2.10"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),
+        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
+        ("::ffff:192.0.2.10", "192.0.2.10"),
+        ("testclient", "testclient"),
+        ("", ""),
+    ],
+)
+def test_rate_key_buckets_ipv6_by_64(ip: str, key: str) -> None:
+    assert security.rate_key(ip) == key
