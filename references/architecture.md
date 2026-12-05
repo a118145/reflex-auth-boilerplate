@@ -83,7 +83,8 @@ Four layers, each with one job:
    account.
 4. **Client addresses are only as good as the proxy configuration.**
    `X-Forwarded-For` is believed only from explicitly trusted proxies;
-   otherwise every limit can be evaded or everyone shares one bucket.
+   otherwise every limit can be evaded or everyone shares one bucket. An
+   IPv6 client counts as its /64, which one subscriber holds whole.
 5. **Privilege is a property of the session, not of the account.** An
    administrator signs in through a separate, stronger path (password with a
    memory-hard hash from the environment, at an unlinked route); the same
@@ -223,7 +224,8 @@ Ask these of any change to a multi-user app:
 - Does a new error distinguish "missing" from "not yours"? (4.3)
 - Does a new table hold a person? Is the column declared as ownership or
   grant, and do merge and delete handle it? (6.2)
-- Does a new public form write to the database? What bounds it? (2.2)
+- Does a new public form write to the database? What bounds it, per account
+  and per client address (an IPv6 /64)? (2.2, 2.4)
 - Can one user's action deny service to another? (2.3)
 - Is a new absolute URL built from configuration only? (1.6)
 

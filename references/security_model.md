@@ -213,6 +213,9 @@ both a missing row and someone else's.
 - The link form is public and every request writes an audit row. Past
   `AUTH_LINK_REQUESTS_PER_IP` a request is dropped before any work, with one
   `auth.link_flood` audit row per window — a bounded anonymous write.
+- "Per IP" counts an IPv4 address, or an IPv6 /64 (`security.rate_key`):
+  one subscriber holds a whole /64 and could rotate through it. Rows keep
+  the full address; only counting groups them.
 - A new link request leaves earlier links valid. Expiring them would let
   anyone who knows an address keep its owner from ever signing in.
 - The global admin failure count never locks anyone out by itself — twenty

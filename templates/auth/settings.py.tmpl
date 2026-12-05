@@ -11,6 +11,9 @@ live 15 minutes rather than its 30: the token is in the link's query string,
 so until it is spent it sits in the browser history and in any access log on
 the way.
 
+"Per IP" below means per IPv4 address, or per IPv6 /64: one subscriber holds a
+whole /64 and could rotate through it.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | ``AUTH_ALLOWED_DOMAINS`` | — | Comma-separated e-mail domains that may request a link. Empty disables magic links. |

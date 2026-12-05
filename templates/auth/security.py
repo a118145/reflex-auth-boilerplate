@@ -127,3 +127,18 @@ def client_ip(peer: str, forwarded_for: str | None) -> str:
         if hop not in settings.TRUSTED_PROXIES:
             return hop
     return peer
+
+
+def rate_key(ip: str) -> str:
+    """The bucket rate limits count ``ip`` in: an IPv4 address as is, an IPv6
+    address as its /64 (one subscriber holds a whole /64 and can rotate through
+    it), anything unparsable as is."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return ip

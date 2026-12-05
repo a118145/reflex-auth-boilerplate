@@ -255,6 +255,28 @@ def test_many_failures_elsewhere_do_not_lock_the_admin_out(
     assert events.count("auth.admin_under_attack") == 1
 
 
+def test_rotating_ipv6_within_a_64_counts_as_one_client(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ADMIN_MAX_FAILURES_PER_IP", 2)
+    monkeypatch.setattr(settings, "LINK_RATE_LIMIT_PER_IP", 2)
+    monkeypatch.setattr(settings, "LINK_REQUESTS_PER_IP", 4)
+    for n in range(2):
+        assert _admin_outcome(db, "nope", f"2001:db8:0:1::{n}") == "invalid"
+    assert _admin_outcome(db, ADMIN_PASSWORD, "2001:db8:0:1:ffff::9") == "locked"
+    assert _admin_outcome(db, ADMIN_PASSWORD, "2001:db8:0:2::1") == "ok"
+    # Links: both per-IP limits count the /64; rows keep the full address.
+    outcomes = [
+        service.request_link(
+            db, f"u{n}@company.com", client_ip=f"2001:db8:0:1::{n}", redirect_to="/"
+        )[1]
+        for n in range(1, 8)
+    ]
+    assert outcomes == ["sent"] * 2 + ["rate_limited"] * 2 + ["ip_flooding"] * 3
+    flood = db.exec(select(AuthAuditEvent).where(AuthAuditEvent.event == service.LINK_FLOOD)).all()
+    assert [e.client_ip for e in flood] == ["2001:db8:0:1::5"]
+
+
 def test_admin_login_disabled_without_configuration(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
