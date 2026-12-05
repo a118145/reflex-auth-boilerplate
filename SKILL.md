@@ -254,6 +254,15 @@ scaffold's original text.
    inside `rx.Config(...)` below the `db_url=` line.
 9. **`states/__init__.py`** — leave as is (the admin state is imported by its
    module path). If it is missing, create the scaffold's docstring-only one.
+10. **Toast helpers** — `auth/` and `states/` import them from
+    `utils/toast.py`. If the app still has `components/toast.py` (older
+    scaffolds), `git mv` it to `utils/toast.py` and point every
+    `components.toast` import (the scaffold's `states/items_state.py`) at
+    `utils.toast`. Either way, rule 4 in `AGENTS.md` (`components/__init__.py`
+    stays empty of re-exports) reads: "Components import from `states/`, so
+    `states/` and `auth/` never import from `components/`; toast helpers
+    live in `utils/toast.py`." — keep its `ui/`/`pages/` sentence.
+    `tests/test_architecture.py` checks the import direction.
 
 ### 4c. Migration, configuration, docs
 

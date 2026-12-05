@@ -22,10 +22,10 @@ from typing import Any, cast
 
 from .. import service
 from ..auth.service import AdminActionError
-from ..components.toast import notify_error
 from ..utils.casting import InvalidInput
 from ..utils.db import call, in_session
 from ..utils.logging import get_logger
+from ..utils.toast import notify_error
 
 log = get_logger(__name__)
 
