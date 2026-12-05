@@ -251,7 +251,7 @@ Admin is a property of the session (`AuthSession.is_admin`, set only by the
 password login). The admin account's addresses never receive magic links,
 and it cannot be blocked, merged or deleted. The admin manages accounts,
 sessions and groups; there is **no admin bypass** on other people's data in
-`service/`. Every admin use case in `auth/service.py` (end a session,
+`service/`. Every admin use case in `auth/service/` (end a session,
 block, merge, delete, and the lists and counts behind the admin pages)
 takes `actor_user_id` and raises `NotAdmin` unless it is the admin account,
 in addition to `admin_event` on its handler. `ADMIN_PASSWORD_HASH` is scrypt
@@ -277,7 +277,7 @@ foreign key and is declared as ownership (`OWNER_COLUMNS`, or a `Shareable`'s
 owner column) or as a grant (`GRANTEE_COLUMNS`, memberships, shares);
 `tests/test_people.py` fails for one that is in neither.
 
-- **Merge** (`auth/service.py:merge_users` → `service/people.py:merge_people`):
+- **Merge** (`auth/service/__init__.py:merge_users` → `service/people.py:merge_people`):
   both kinds are re-pointed to the surviving account, after dropping what
   would then exist twice; never a share for the owner of the thing shared.
   Both accounts are signed out everywhere.
@@ -291,7 +291,7 @@ owner column) or as a grant (`GRANTEE_COLUMNS`, memberships, shares);
 
 ## Audit
 
-`auth/service.py:audit()` writes `AuthAuditEvent` rows and a structlog event.
+`auth/service/audit_log.py:audit()` writes `AuthAuditEvent` rows and a structlog event.
 Addresses without an account are stored only as a 16-hex-digit SHA-256
 prefix. Rows are kept for a fixed time, then purged (see Housekeeping):
 long enough for forensics, not forever — the rows hold addresses and IPs.

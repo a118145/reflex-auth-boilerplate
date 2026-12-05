@@ -7,23 +7,24 @@ function commits its own work.
 Outcomes that the outside world must not be able to tell apart (unknown
 address, foreign domain, blocked account, rate limit) are distinguished here
 for the audit log only — callers show the same message for all of them.
+
+A package of one module per area; everything public is re-exported here, so
+callers write ``from ..auth import service`` and ``service.request_link(...)``.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import threading
 from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import ColumnElement, delete, func, or_, update
-from sqlalchemy.orm import Mapped
 from sqlmodel import Session, col, select
 
-from ..utils.logging import get_logger
-from . import merge_hooks, security, settings
-from .models import (
+from ...utils.logging import get_logger
+from .. import merge_hooks, security, settings
+from ..models import (
     AuthAuditEvent,
     AuthLinkToken,
     AuthLoginAttempt,
@@ -33,128 +34,34 @@ from .models import (
     now,
     utc,
 )
+from .accounts import (
+    NotAdmin,
+    _is_admin_account,
+    _is_admin_address,
+    _require_admin,
+    _user_for_email,
+    admin_user_id,
+)
+from .audit_log import (
+    _audited,
+    _from_ip,
+    audit,
+)
+from .sessions import (
+    ADMIN_CREDENTIAL,
+    Identity,
+    _create_session,
+    _revoke_where,
+    check_admin_credential,
+    logout,
+    resolve_session,
+)
 
 log = get_logger(__name__)
 
 
-@dataclasses.dataclass(frozen=True)
-class Identity:
-    """Who a valid session belongs to. Never sent to the client as a whole."""
-
-    session_id: int
-    user_id: int
-    email: str
-    is_admin: bool
-
-
 class AdminActionError(Exception):
     """An admin action that is refused; the message is shown to the admin."""
-
-
-class NotAdmin(PermissionError):
-    """The acting user is not the admin account: the call is refused."""
-
-
-# --------------------------------------------------------------------------
-# Audit
-
-
-def audit(
-    db: Session,
-    event: str,
-    *,
-    actor_user_id: int | None = None,
-    subject_user_id: int | None = None,
-    email: str | None = None,
-    client_ip: str = "",
-    detail: str = "",
-) -> None:
-    """Record a security event in the database and the structured log.
-
-    Addresses are only ever stored and logged as a digest. The caller commits.
-    """
-    digest = security.email_hash(email) if email else ""
-    db.add(
-        AuthAuditEvent(
-            event=event,
-            actor_user_id=actor_user_id,
-            subject_user_id=subject_user_id,
-            email_hash=digest,
-            client_ip=client_ip,
-            detail=detail,
-        )
-    )
-    log.info(
-        event,
-        actor_user_id=actor_user_id,
-        subject_user_id=subject_user_id,
-        email_hash=digest or None,
-        client_ip=client_ip or None,
-        detail=detail or None,
-    )
-
-
-# --------------------------------------------------------------------------
-# Lookups
-
-
-def _user_for_email(db: Session, email: str) -> AuthUser | None:
-    row = db.exec(select(AuthUserEmail).where(AuthUserEmail.email == email)).first()
-    return db.get(AuthUser, row.user_id) if row else None
-
-
-def admin_user_id(db: Session) -> int | None:
-    """The account that owns ``ADMIN_EMAIL``, once the admin has signed in."""
-    if settings.ADMIN_EMAIL is None:
-        return None
-    user = _user_for_email(db, settings.ADMIN_EMAIL)
-    return user.id if user else None
-
-
-def _is_admin_account(db: Session, user_id: int) -> bool:
-    return user_id == admin_user_id(db)
-
-
-def _require_admin(db: Session, actor_user_id: int) -> None:
-    """Refuse unless ``actor_user_id`` is the account that owns ``ADMIN_EMAIL``."""
-    if not _is_admin_account(db, actor_user_id):
-        raise NotAdmin("Only the admin may do this.")
-
-
-def _is_admin_address(db: Session, email: str, user: AuthUser | None) -> bool:
-    """The admin signs in with a password only — no address of the admin
-    account ever receives a magic link."""
-    return email == settings.ADMIN_EMAIL or (
-        user is not None and user.id is not None and _is_admin_account(db, user.id)
-    )
-
-
-def _create_session(
-    db: Session,
-    user: AuthUser,
-    email: str,
-    *,
-    is_admin: bool,
-    client_ip: str,
-    user_agent: str,
-) -> str:
-    assert user.id is not None
-    token = security.new_token()
-    db.add(
-        AuthSession(
-            user_id=user.id,
-            token_hash=security.token_hash(token),
-            email=email,
-            is_admin=is_admin,
-            client_ip=client_ip,
-            user_agent=user_agent[:300],
-            expires_at=now()
-            + (settings.ADMIN_SESSION_EXPIRATION if is_admin else settings.SESSION_EXPIRATION),
-        )
-    )
-    user.last_login_at = now()
-    db.add(user)
-    return token
 
 
 # --------------------------------------------------------------------------
@@ -232,36 +139,6 @@ def request_link(
     )
     db.commit()
     return token, outcome
-
-
-def _from_ip(db: Session, column: Mapped[str], client_ip: str, *where: ColumnElement[bool]) -> int:
-    """How many rows matching ``where`` came from ``client_ip``'s rate bucket
-    (``security.rate_key``): the address itself, or for IPv6 its whole /64.
-    Rows keep the full address; only counting groups them."""
-    key = security.rate_key(client_ip)
-    query = select(column, func.count()).where(*where).group_by(column)
-    if key == client_ip:
-        query = query.where(column == client_ip)
-    return sum(n for ip, n in db.exec(query).all() if security.rate_key(ip) == key)
-
-
-def _audited(
-    db: Session,
-    event: str,
-    client_ip: str,
-    *,
-    detail: str | None = None,
-    window: timedelta | None = None,
-) -> int:
-    """How often ``event`` (with ``detail``, if given) was audited for this IP
-    bucket in ``window``, by default the link rate window."""
-    where = [
-        col(AuthAuditEvent.event) == event,
-        col(AuthAuditEvent.created_at) >= now() - (window or settings.LINK_RATE_WINDOW),
-    ]
-    if detail is not None:
-        where.append(col(AuthAuditEvent.detail) == detail)
-    return _from_ip(db, col(AuthAuditEvent.client_ip), client_ip, *where)
 
 
 def _recent_links(db: Session, *, email: str | None = None, client_ip: str | None = None) -> int:
@@ -430,78 +307,6 @@ def admin_login(
     audit(db, "auth.login", subject_user_id=user.id, client_ip=client_ip, detail="admin_password")
     db.commit()
     return token, "ok"
-
-
-# --------------------------------------------------------------------------
-# Sessions
-
-
-def resolve_session(db: Session, token_hash: str) -> Identity | None:
-    """The identity behind a session-token digest, if the session is live and
-    its account is not blocked. An admin session ends once ``ADMIN_EMAIL``
-    names another address."""
-    if not token_hash:
-        return None
-    row = db.exec(select(AuthSession).where(AuthSession.token_hash == token_hash)).first()
-    if row is None or row.id is None or row.revoked_at is not None or utc(row.expires_at) <= now():
-        return None
-    user = db.get(AuthUser, row.user_id)
-    if user is None or user.blocked_at is not None:
-        return None
-    if row.is_admin and row.email != settings.ADMIN_EMAIL:
-        return None
-    return Identity(session_id=row.id, user_id=row.user_id, email=row.email, is_admin=row.is_admin)
-
-
-def _revoke_where(db: Session, *conditions: ColumnElement[bool]) -> int:
-    result = db.exec(
-        update(AuthSession)
-        .where(col(AuthSession.revoked_at).is_(None), *conditions)
-        .values(revoked_at=now())
-    )
-    return int(result.rowcount)
-
-
-def logout(db: Session, token_hash: str, *, everywhere: bool, client_ip: str) -> None:
-    identity = resolve_session(db, token_hash)
-    if identity is None:
-        return
-    if everywhere:
-        count = _revoke_where(db, col(AuthSession.user_id) == identity.user_id)
-    else:
-        count = _revoke_where(db, col(AuthSession.id) == identity.session_id)
-    audit(
-        db,
-        "auth.logout_everywhere" if everywhere else "auth.logout",
-        actor_user_id=identity.user_id,
-        subject_user_id=identity.user_id,
-        client_ip=client_ip,
-        detail=f"sessions={count}",
-    )
-    db.commit()
-
-
-ADMIN_CREDENTIAL = "admin.credential"
-
-
-def check_admin_credential(db: Session) -> int:
-    """End every admin session when ``ADMIN_EMAIL`` or ``ADMIN_PASSWORD_HASH``
-    changed since the last check, or none was recorded. The audit row keeps a
-    SHA-256 fingerprint of both, never the hash. Returns the sessions ended."""
-    credential = f"{settings.ADMIN_EMAIL or ''}\n{settings.ADMIN_PASSWORD_HASH or ''}"
-    fingerprint = hashlib.sha256(credential.encode()).hexdigest()
-    last = db.exec(
-        select(AuthAuditEvent.detail)
-        .where(col(AuthAuditEvent.event) == ADMIN_CREDENTIAL)
-        .order_by(col(AuthAuditEvent.id).desc())
-    ).first()
-    if last == fingerprint:
-        return 0
-    count = _revoke_where(db, col(AuthSession.is_admin).is_(True))
-    audit(db, ADMIN_CREDENTIAL, detail=fingerprint)
-    db.commit()
-    log.info("auth.admin_sessions_revoked", sessions=count)
-    return count
 
 
 # --------------------------------------------------------------------------
@@ -817,3 +622,37 @@ def admin_counts(db: Session, *, actor_user_id: int) -> AdminCounts:
         live_sessions=count(AuthSession, *_live_session_filter()),
         audit_last_week=count(AuthAuditEvent, col(AuthAuditEvent.created_at) >= week_ago),
     )
+
+
+__all__ = [
+    "ADMIN_CREDENTIAL",
+    "LINK_FLOOD",
+    "LINK_REQUESTED",
+    "AdminActionError",
+    "AdminCounts",
+    "AdminOutcome",
+    "AuditRow",
+    "Identity",
+    "LinkOutcome",
+    "NotAdmin",
+    "SessionRow",
+    "UserRow",
+    "admin_counts",
+    "admin_login",
+    "admin_user_id",
+    "audit",
+    "check_admin_credential",
+    "delete_user",
+    "list_audit",
+    "list_sessions",
+    "list_users",
+    "logout",
+    "merge_users",
+    "peek_link",
+    "purge_expired",
+    "redeem_link",
+    "request_link",
+    "resolve_session",
+    "revoke_session",
+    "set_blocked",
+]

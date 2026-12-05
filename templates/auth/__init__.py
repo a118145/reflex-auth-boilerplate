@@ -9,7 +9,7 @@ Module map:
 * ``settings``   — environment configuration, validated once at import
 * ``models``     — SQLModel tables (users, emails, link tokens, sessions, audit)
 * ``security``   — token/password hashing, redirect validation, client IP
-* ``service``    — every database operation; plain functions over a Session
+* ``service/``   — every database operation; plain functions over a Session
 * ``endpoints``  — backend HTTP routes that set and clear the session cookie
 * ``origin``     — whether an HTTP request came from this app's own pages
 * ``upload_gate`` — ``POST /_upload`` needs a live session; grants for its event

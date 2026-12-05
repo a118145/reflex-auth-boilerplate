@@ -10,10 +10,10 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
+from .service import Identity
+
 if TYPE_CHECKING:
     from reflex.state import BaseState
-
-    from .service import Identity
 
 
 @dataclasses.dataclass(frozen=True)

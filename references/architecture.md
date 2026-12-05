@@ -270,9 +270,9 @@ Ask these of any change to a multi-user app:
 | 1.3 what an event proves | `auth/middleware.py:event_origin`, `auth/upload_gate.py` | `tests/test_auth_event_origin.py`, `test_auth_upload_gate.py` |
 | 1.4–1.5 recheck, reset | `auth/middleware.py`, `auth/live.py` | `tests/test_auth_middleware.py`, `test_auth_live.py` |
 | 1.6–1.8 URLs, origin, GET/POST | `auth/security.py`, `auth/origin.py`, `auth/endpoints.py`, `rxconfig.py` | `tests/test_auth_security.py`, `test_auth_origin.py` |
-| 2 sign-in, limits, admin | `auth/service.py`, `auth/settings.py`, `auth/security.py`, `auth/mail/message.py` | `tests/test_auth_service.py`, `test_auth_security.py`, `test_auth_mail.py` |
+| 2 sign-in, limits, admin | `auth/service/`, `auth/settings.py`, `auth/security.py`, `auth/mail/message.py` | `tests/test_auth_service.py`, `test_auth_security.py`, `test_auth_mail.py` |
 | 3 declared policy | `auth/policy.py`, `auth/authz.py` | `tests/test_auth_policy.py` |
 | 4 service is the gate | `service/`, `utils/db.py`, `states/handlers.py` | `tests/test_architecture.py`, `test_handlers.py`, `test_service_layout.py` |
 | 5 ownership, sharing | `service/sharing.py`, `service/groups.py`, `states/share_state.py` | `tests/test_sharing.py`, `test_groups.py`, `test_share_state.py` |
-| 6 merge, delete | `service/people.py`, `auth/merge_hooks.py`, `auth/service.py` | `tests/test_people.py`, `test_auth_service.py` |
-| 7 settings, audit, purge | `auth/settings.py`, `auth/service.py`, `auth/housekeeping.py` | `tests/test_auth_security.py`, `test_auth_service.py` |
+| 6 merge, delete | `service/people.py`, `auth/merge_hooks.py`, `auth/service/` | `tests/test_people.py`, `test_auth_service.py` |
+| 7 settings, audit, purge | `auth/settings.py`, `auth/service/`, `auth/housekeeping.py` | `tests/test_auth_security.py`, `test_auth_service.py` |
