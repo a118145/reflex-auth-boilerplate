@@ -274,5 +274,5 @@ Ask these of any change to a multi-user app:
 | 3 declared policy | `auth/policy.py`, `auth/authz.py` | `tests/test_auth_policy.py` |
 | 4 service is the gate | `service/`, `utils/db.py`, `states/handlers.py` | `tests/test_architecture.py`, `test_handlers.py`, `test_service_layout.py` |
 | 5 ownership, sharing | `service/sharing.py`, `service/groups.py`, `states/share_state.py` | `tests/test_sharing.py`, `test_groups.py`, `test_share_state.py` |
-| 6 merge, delete | `service/people.py`, `auth/merge_hooks.py`, `auth/service/` | `tests/test_people.py`, `test_auth_service.py` |
-| 7 settings, audit, purge | `auth/settings.py`, `auth/service/`, `auth/housekeeping.py` | `tests/test_auth_security.py`, `test_auth_service.py` |
+| 6 merge, delete | `service/people.py`, `auth/merge_hooks.py`, `auth/service/admin_actions.py` | `tests/test_people.py`, `test_auth_service.py` |
+| 7 settings, audit, purge | `auth/settings.py`, `auth/service/audit_log.py`, `auth/service/purge.py`, `auth/housekeeping.py` | `tests/test_auth_security.py`, `test_auth_service.py` |

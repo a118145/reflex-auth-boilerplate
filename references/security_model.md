@@ -277,7 +277,7 @@ foreign key and is declared as ownership (`OWNER_COLUMNS`, or a `Shareable`'s
 owner column) or as a grant (`GRANTEE_COLUMNS`, memberships, shares);
 `tests/test_people.py` fails for one that is in neither.
 
-- **Merge** (`auth/service/__init__.py:merge_users` → `service/people.py:merge_people`):
+- **Merge** (`auth/service/admin_actions.py:merge_users` → `service/people.py:merge_people`):
   both kinds are re-pointed to the surviving account, after dropping what
   would then exist twice; never a share for the owner of the thing shared.
   Both accounts are signed out everywhere.
