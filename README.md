@@ -1,5 +1,10 @@
 # reflex-auth-boilerplate
 
+> **Superseded by [sharekit](https://github.com/a118145/sharekit)** (private
+> repository, MIT). This skill is not developed further. Use sharekit for new
+> apps. The architecture document, [`references/architecture.md`](references/architecture.md),
+> stays useful.
+
 A [Claude Code](https://claude.com/claude-code) skill for building **secure
 multi-user apps**. It carries two things:
 

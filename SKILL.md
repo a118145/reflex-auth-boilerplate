@@ -1,9 +1,14 @@
 ---
 name: reflex-auth-boilerplate
-description: Turn a Reflex app into a secure multi-user app — sign-in (magic link with e-mail domain allowlist, admin password login), secure-by-default authorization, an admin area (sessions, blocking, merging and deleting accounts, groups, audit log), and a service layer in which every use case takes the acting user and enforces ownership and sharing (with a person, a group, everyone). Use when the user wants login, authentication, access protection, user accounts, per-user data, sharing, groups or roles in an app created with reflex-app-scaffold, or wants to build or review any app where several users sign in — references/architecture.md is the framework-neutral design and review checklist. The templates target scaffold apps on Reflex 0.11.0; not for OIDC/SSO.
+description: Superseded by sharekit for new apps (uvx copier@latest copy git@github.com:a118145/sharekit.git <folder>). Turns a Reflex app into a secure multi-user app — sign-in (magic link with e-mail domain allowlist, admin password login), secure-by-default authorization, an admin area (sessions, blocking, merging and deleting accounts, groups, audit log), and a service layer in which every use case takes the acting user and enforces ownership and sharing (with a person, a group, everyone). Use only for apps already made with this skill or with reflex-app-scaffold, and for framework-neutral design or review of multi-user apps (references/architecture.md). The templates target scaffold apps on Reflex 0.11.0; not for OIDC/SSO.
 ---
 
 # Secure multi-user apps (Reflex auth boilerplate)
+
+> **For a new multi-user Reflex app, stop here and offer sharekit instead:**
+> `uvx copier@latest copy git@github.com:a118145/sharekit.git <folder>`
+> sharekit cannot be added to an existing app. Apps made with this skill keep
+> working, and `references/architecture.md` stays valid.
 
 Two things in one skill:
 
